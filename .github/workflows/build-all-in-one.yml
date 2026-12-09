@@ -23,16 +23,21 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin and inspect mpc::Plugin constructor
+      - name: Scaffold plugin and inspect mpc::Plugin and MPC_PLUGIN_ENTRY_BODY
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
           python3 - <<'PY'
           from pathlib import Path
           h = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
-          idx = h.find("class Plugin")
-          if idx != -1:
-              print(h[idx:idx + 1200])
+          p_idx = h.find("class Plugin")
+          if p_idx != -1:
+              print("=== class Plugin ===")
+              print(h[p_idx:p_idx + 1400])
+          m_idx = h.find("MPC_PLUGIN_ENTRY_BODY")
+          if m_idx != -1:
+              print("=== MPC_PLUGIN_ENTRY_BODY ===")
+              print(h[max(0, m_idx - 100):m_idx + 900])
           PY
 
       - name: Write TwoPoleEnvFilter.cpp
@@ -45,7 +50,7 @@ jobs:
 
           class TwoPoleEnvFilter final : public mpc::Plugin {
           public:
-              using mpc::Plugin::Plugin;
+              TwoPoleEnvFilter() = default;
 
               void prepare(double sampleRate, int maxBlockSize) override {
                   sampleRate_ = (sampleRate > 1000.0) ? sampleRate : 44100.0;
