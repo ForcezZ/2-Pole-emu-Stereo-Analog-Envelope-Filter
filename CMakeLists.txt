@@ -14,6 +14,7 @@ FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(TwoPoleStereoEnvFilter
     COMPANY_NAME "2 Pole emu Stereo Analog Envelope Filter"
+    BUNDLE_ID "com.twopoleemu.stereoanalogenvelopefilter"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT TRUE
@@ -22,7 +23,7 @@ juce_add_plugin(TwoPoleStereoEnvFilter
     COPY_PLUGIN_AFTER_BUILD FALSE
     PLUGIN_MANUFACTURER_CODE EnvF
     PLUGIN_CODE Ef02
-    FORMATS VST VST3
+    FORMATS VST3
     PRODUCT_NAME "2 Pole emu Stereo Analog Envelope Filter"
 )
 
