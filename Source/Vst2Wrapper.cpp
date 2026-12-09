@@ -154,3 +154,89 @@ static void vstProcessReplacing(AEffect* effect, float** inputs, float** outputs
 static VstIntPtr vstDispatcher(AEffect* effect, VstInt32 opcode, VstInt32 index,
                                VstIntPtr value, void* ptr, float opt) {
     auto* inst = static_cast<FilterPluginInstance*>(effect->object);
+    if (!inst) return 0;
+
+    switch (opcode) {
+        case effOpen:
+            return 0;
+        case effClose:
+            delete inst;
+            return 0;
+        case effSetSampleRate:
+            inst->sampleRate = (opt > 1.0f) ? static_cast<double>(opt) : 44100.0;
+            return 0;
+        case effSetBlockSize:
+            return 0;
+        case effMainsChanged:
+            if (value == 0) {
+                inst->chL.reset();
+                inst->chR.reset();
+            }
+            return 0;
+        case effGetParamName:
+            if (ptr && index >= 0 && index < kNumParams) {
+                static const char* names[kNumParams] = { "Cutoff", "Resonance", "Drive", "Env Amt", "Mix" };
+                std::strncpy(static_cast<char*>(ptr), names[index], 24);
+                static_cast<char*>(ptr)[24] = '\0';
+            }
+            return 0;
+        case effGetParamDisplay:
+            if (ptr && index >= 0 && index < kNumParams) {
+                std::snprintf(static_cast<char*>(ptr), 24, "%.0f%%", inst->params[index] * 100.0f);
+            }
+            return 0;
+        case effGetEffectName:
+            if (ptr) std::strncpy(static_cast<char*>(ptr), "2 Pole Stereo Env Filter", 31);
+            return 1;
+        case effGetVendorString:
+            if (ptr) std::strncpy(static_cast<char*>(ptr), "CustomARM", 31);
+            return 1;
+        case effGetProductString:
+            if (ptr) std::strncpy(static_cast<char*>(ptr), "2 Pole emu Stereo Analog Envelope Filter", 63);
+            return 1;
+        case effGetVendorVersion:
+            return 1000;
+        case effGetVstVersion:
+            return 2400;
+        case effCanDo:
+            if (ptr) {
+                const char* s = static_cast<const char*>(ptr);
+                if (std::strcmp(s, "receiveVstEvents") == 0 ||
+                    std::strcmp(s, "receiveVstMidiEvent") == 0 ||
+                    std::strcmp(s, "plugAsChannelInsert") == 0 ||
+                    std::strcmp(s, "plugAsSend") == 0) {
+                    return 1;
+                }
+            }
+            return 0;
+        default:
+            return 0;
+    }
+}
+
+__attribute__((visibility("default")))
+AEffect* VSTPluginMain(audioMasterCallback audioMaster) {
+    auto* inst = new FilterPluginInstance();
+    inst->hostCallback = audioMaster;
+
+    AEffect* eff = &inst->effect;
+    eff->magic = kEffectMagic;
+    eff->dispatcher = vstDispatcher;
+    eff->process = nullptr;
+    eff->setParameter = vstSetParameter;
+    eff->getParameter = vstGetParameter;
+    eff->numPrograms = 1;
+    eff->numParams = kNumParams;
+    eff->numInputs = 2;
+    eff->numOutputs = 2;
+    eff->flags = effFlagsCanReplacing;
+    eff->initialDelay = 0;
+    eff->object = inst;
+    eff->uniqueId = (('2' << 24) | ('P' << 16) | ('E' << 8) | 'F');
+    eff->version = 1000;
+    eff->processReplacing = vstProcessReplacing;
+    eff->processDoubleReplacing = nullptr;
+    return eff;
+}
+
+} // extern "C"
