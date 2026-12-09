@@ -1,4 +1,4 @@
-name: Build Gen 2 VST2 - 2 Pole emu Stereo Analog Envelope Filter
+name: Build Gen 1 VST2 - 2 Pole emu Stereo Analog Envelope Filter
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-vst2-gen2:
+  build-vst2-gen1:
     runs-on: ubuntu-22.04
 
     steps:
@@ -20,23 +20,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf
 
-      - name: Compile ARM32 VST2 Shared Object (.so)
+      - name: Compile ARM32 VST2 Shared Object (.so) for Gen 1
         run: |
-          mkdir -p "dist-gen2/2 Pole emu Stereo Analog Envelope Filter"
+          mkdir -p "dist-gen1/2 Pole emu Stereo Analog Envelope Filter"
           arm-linux-gnueabihf-g++ \
             -shared -fPIC \
             -march=armv7-a -mtune=cortex-a17 -mfloat-abi=hard -mfpu=neon-vfpv4 \
-            -O3 -ffast-math -DNDEBUG \
+            -O3 -DNDEBUG \
             -ISource \
             Source/Vst2Wrapper.cpp \
             -lm \
-            -o "dist-gen2/2 Pole emu Stereo Analog Envelope Filter/2 Pole emu Stereo Analog Envelope Filter.so"
-          cp "Controllers/2 Pole emu Stereo Analog Envelope Filter.xmm" "dist-gen2/2 Pole emu Stereo Analog Envelope Filter/" || true
-          arm-linux-gnueabihf-readelf -d "dist-gen2/2 Pole emu Stereo Analog Envelope Filter/2 Pole emu Stereo Analog Envelope Filter.so" | grep NEEDED || true
-          arm-linux-gnueabihf-nm -D "dist-gen2/2 Pole emu Stereo Analog Envelope Filter/2 Pole emu Stereo Analog Envelope Filter.so" | grep VSTPluginMain
+            -o "dist-gen1/2 Pole emu Stereo Analog Envelope Filter/2 Pole emu Stereo Analog Envelope Filter.so"
+          cp "Controllers/2 Pole emu Stereo Analog Envelope Filter.xmm" "dist-gen1/2 Pole emu Stereo Analog Envelope Filter/" || true
+          cp "Controllers/2 Pole emu Stereo Analog Envelope Filter.xnm" "dist-gen1/2 Pole emu Stereo Analog Envelope Filter/" || true
+          arm-linux-gnueabihf-readelf -d "dist-gen1/2 Pole emu Stereo Analog Envelope Filter/2 Pole emu Stereo Analog Envelope Filter.so" | grep NEEDED || true
+          arm-linux-gnueabihf-nm -D "dist-gen1/2 Pole emu Stereo Analog Envelope Filter/2 Pole emu Stereo Analog Envelope Filter.so" | grep VSTPluginMain
 
-      - name: Upload Gen 2 VST2 Artifact
+      - name: Upload Gen 1 VST2 Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: 2 Pole emu Stereo Analog Envelope Filter - VST2 Gen2
-          path: dist-gen2/
+          name: 2 Pole emu Stereo Analog Envelope Filter - VST2 Gen1
+          path: dist-gen1/
