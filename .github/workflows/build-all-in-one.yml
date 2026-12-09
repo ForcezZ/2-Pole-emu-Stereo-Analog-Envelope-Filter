@@ -23,96 +23,45 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin and inspect ProcessContext in framework/mpc_plugin.h
+      - name: Scaffold plugin with tools/new_plugin.py
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
-          python3 - <<'PY'
-          from pathlib import Path
-          h = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
-          for key in ("struct ProcessContext", "ProcessContext", "class Plugin"):
-              pos = h.find(key)
-              if pos != -1:
-                  print(f"--- {key} ---")
-                  print(h[max(0, pos - 60):min(len(h), pos + 1800)])
-                  break
-          PY
+          echo "=== Generated files ==="
+          find "plugins/Two Pole Env Filter" -maxdepth 3
+          echo "=== Template CPP ==="
+          cat "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
 
-      - name: Generate TwoPoleEnvFilter.cpp adapted to mpc_plugin.h
+      - name: Patch TwoPoleEnvFilter.cpp
         working-directory: mpc-plugin-builder-sdk
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          h_text = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
-          ctx_match = re.search(r"struct\s+ProcessContext\s*\{.*?\};", h_text, re.S)
-          ctx_block = ctx_match.group(0) if ctx_match else ""
-
-          n_field = None
-          for cand in ("numSamples", "numFrames", "frames", "samples", "nFrames", "sampleCount", "blockSize"):
-              if re.search(rf"\b{cand}\b", ctx_block):
-                  n_field = cand
-                  break
-
-          in_field = None
-          for cand in ("inputs", "in", "input", "inChannels"):
-              if re.search(rf"\b{cand}\b", ctx_block):
-                  in_field = cand
-                  break
-
-          out_field = None
-          for cand in ("outputs", "out", "output", "outChannels"):
-              if re.search(rf"\b{cand}\b", ctx_block):
-                  out_field = cand
-                  break
-
-          num_in_field = "2"
-          for cand in ("numInputs", "numInputChannels", "inputCount", "numIn"):
-              if re.search(rf"\b{cand}\b", ctx_block):
-                  num_in_field = f"ctx.{cand}"
-                  break
-
-          num_out_field = "2"
-          for cand in ("numOutputs", "numOutputChannels", "outputCount", "numOut"):
-              if re.search(rf"\b{cand}\b", ctx_block):
-                  num_out_field = f"ctx.{cand}"
-                  break
-
-          print(f"Detected fields -> n: {n_field}, in: {in_field}, out: {out_field}, numIn: {num_in_field}, numOut: {num_out_field}")
-
-          n_expr = f"ctx.{n_field}" if n_field else "0"
-          in_l_expr = f"(ctx.{in_field} && {num_in_field} > 0) ? ctx.{in_field}[0] : nullptr" if in_field else "nullptr"
-          in_r_expr = f"(ctx.{in_field} && {num_in_field} > 1 && ctx.{in_field}[1]) ? ctx.{in_field}[1] : inL" if in_field else "inL"
-          out_l_expr = f"(ctx.{out_field} && {num_out_field} > 0) ? ctx.{out_field}[0] : nullptr" if out_field else "nullptr"
-          out_r_expr = f"(ctx.{out_field} && {num_out_field} > 1 && ctx.{out_field}[1]) ? ctx.{out_field}[1] : outL" if out_field else "outL"
-
-          cpp_code = f"""#include "mpc_plugin.h"
+          cat <<'EOF' > "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
+          #include "mpc_plugin.h"
           #include <algorithm>
           #include <cmath>
 
-          class TwoPoleEnvFilter final : public mpc::Plugin {{
+          class TwoPoleEnvFilter final : public mpc::Plugin {
           public:
-              void prepare(double sampleRate, int maxBlockSize) override {{
+              void prepare(double sampleRate, int maxBlockSize) override {
                   sampleRate_ = (sampleRate > 1000.0) ? sampleRate : 44100.0;
                   (void)maxBlockSize;
                   reset();
-              }}
+              }
 
-              void reset() override {{
+              void reset() override {
                   env_ = 0.0f;
                   lfoPhase_ = 0.0f;
                   sL1_ = sL2_ = sR1_ = sR2_ = 0.0f;
-              }}
+              }
 
-              void process(mpc::ProcessContext& ctx) override {{
-                  const int numSamples = {n_expr};
+              void process(mpc::ProcessContext& ctx) override {
+                  const int numSamples = ctx.numFrames;
                   if (numSamples <= 0) return;
 
-                  const float* inL = {in_l_expr};
-                  const float* inR = {in_r_expr};
-                  float* outL = {out_l_expr};
-                  float* outR = {out_r_expr};
+                  const float* inL = (ctx.inputs && ctx.numInputs > 0) ? ctx.inputs[0] : nullptr;
+                  const float* inR = (ctx.inputs && ctx.numInputs > 1 && ctx.inputs[1]) ? ctx.inputs[1] : inL;
+                  float* outL = (ctx.outputs && ctx.numOutputs > 0) ? ctx.outputs[0] : nullptr;
+                  float* outR = (ctx.outputs && ctx.numOutputs > 1 && ctx.outputs[1]) ? ctx.outputs[1] : nullptr;
 
                   const float baseCut = 20.0f * std::pow(1000.0f, cutoff_);
                   const float sr = static_cast<float>(sampleRate_);
@@ -120,14 +69,14 @@ jobs:
                   const float lfoRateHz = 0.05f + lfoSpeed_ * 12.0f;
                   const float lfoInc = lfoRateHz / sr;
 
-                  for (int i = 0; i < numSamples; ++i) {{
+                  for (int i = 0; i < numSamples; ++i) {
                       float sL = inL ? inL[i] : 0.0f;
                       float sR = inR ? inR[i] : sL;
 
-                      if (rectify_ > 0.0f) {{
+                      if (rectify_ > 0.0f) {
                           sL = sL * (1.0f - rectify_) + std::fabs(sL) * rectify_;
                           sR = sR * (1.0f - rectify_) + std::fabs(sR) * rectify_;
-                      }}
+                      }
 
                       const float pk = 0.5f * (std::fabs(sL) + std::fabs(sR));
                       env_ += (pk - env_) * ((pk > env_) ? 0.05f : 0.0005f);
@@ -139,17 +88,17 @@ jobs:
                       const float cutHz = std::clamp(baseCut + env_ * envMod_ * 8000.0f + lfoVal * lfoDepth_ * 4000.0f,
                                                      20.0f, maxHz);
 
-                      const float yL = step_(sL, cutHz, res_, drive_, sr, sL1_, sL2_) * (output_ * 2.0f);
-                      const float yR = step_(sR, cutHz, res_, drive_, sr, sR1_, sR2_) * (output_ * 2.0f);
+                      const float yL = step_(sL, cutHz, resonance_, drive_, sr, sL1_, sL2_) * (output_ * 2.0f);
+                      const float yR = step_(sR, cutHz, resonance_, drive_, sr, sR1_, sR2_) * (output_ * 2.0f);
 
                       if (outL) outL[i] = yL;
                       if (outR) outR[i] = yR;
-                  }}
-              }}
+                  }
+              }
 
           private:
               static float step_(float x, float cutHz, float res, float drive, float sr,
-                                 float& s1, float& s2) {{
+                                 float& s1, float& s2) {
                   const float g = 2.0f * std::sin(3.14159265358979323846f * cutHz / sr);
                   const float k = 1.0f - std::clamp(res, 0.0f, 0.98f) * 0.92f;
                   const float d = x * (1.0f + std::clamp(drive, 0.0f, 1.0f) * 4.0f);
@@ -157,11 +106,11 @@ jobs:
                   s2 += g * hp;
                   s1 += g * s2;
                   return std::tanh(s1);
-              }}
+              }
 
               double sampleRate_ = 44100.0;
               float cutoff_ = 0.35f;
-              float res_ = 0.20f;
+              float resonance_ = 0.20f;
               float drive_ = 0.15f;
               float rectify_ = 0.0f;
               float envMod_ = 0.50f;
@@ -173,4 +122,18 @@ jobs:
               float sL1_ = 0.0f;
               float sL2_ = 0.0f;
               float sR1_ = 0.0f;
-              float sR2
+              float sR2_ = 0.0f;
+          };
+          EOF
+
+      - name: Build plugin with tools/build.py
+        working-directory: mpc-plugin-builder-sdk
+        run: |
+          python3 tools/build.py "plugins/Two Pole Env Filter"
+          find "plugins/Two Pole Env Filter/build" -maxdepth 4
+
+      - name: Upload built artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwoPoleEnvFilter-SDK-Build
+          path: mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/
