@@ -1,0 +1,7 @@
+{
+  "name": "2 Pole Stereo Env Filter",
+  "maker": "CustomARM",
+  "type": "effect",
+  "plugin": "2 Pole emu Stereo Analog Envelope Filter.so",
+  "version": "1.0.0"
+}
