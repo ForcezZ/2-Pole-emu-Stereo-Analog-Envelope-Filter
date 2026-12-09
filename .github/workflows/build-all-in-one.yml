@@ -1,0 +1,145 @@
+name: Build All-In-One - 2 Pole Stereo Env Filter
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-plugin:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Checkout MPC Plugin Builder SDK
+        uses: actions/checkout@v4
+        with:
+          repository: inmusic-software/mpc-plugin-builder-sdk
+          path: mpc-plugin-builder-sdk
+
+      - name: Install ARM32 toolchain and Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf python3
+
+      - name: Create plugin files inside SDK
+        run: |
+          PLUGIN_DIR="mpc-plugin-builder-sdk/plugins/TwoPoleEnvFilter"
+          mkdir -p "$PLUGIN_DIR/src"
+          cp "repo/Source/TwoPoleFilter.h" "$PLUGIN_DIR/src/" 2>/dev/null || true
+
+          cat <<'EOF' > "$PLUGIN_DIR/mpc-plugin.json"
+          {
+            "name": "2 Pole Stereo Env Filter",
+            "maker": "CustomARM",
+            "type": "effect",
+            "version": "1.0.0"
+          }
+          EOF
+
+          cat <<'EOF' > "$PLUGIN_DIR/src/PluginEntry.cpp"
+          #include "mpc_plugin.h"
+          #include <algorithm>
+          #include <cmath>
+
+          class TwoPoleEnvFilterPlugin final : public mpc::Plugin {
+          public:
+              void prepare(double sampleRate, int maxBlockSize) override {
+                  sampleRate_ = (sampleRate > 1000.0) ? sampleRate : 44100.0;
+                  (void)maxBlockSize;
+                  reset();
+              }
+
+              void reset() override {
+                  env_ = 0.0f;
+                  sL1_ = 0.0f;
+                  sL2_ = 0.0f;
+                  sR1_ = 0.0f;
+                  sR2_ = 0.0f;
+              }
+
+              int getParameterCount() const override {
+                  return 5;
+              }
+
+              float getParameter(int index) const override {
+                  return (index >= 0 && index < 5) ? params_[index] : 0.0f;
+              }
+
+              void setParameter(int index, float value) override {
+                  if (index >= 0 && index < 5) {
+                      params_[index] = std::clamp(value, 0.0f, 1.0f);
+                  }
+              }
+
+              void process(float** inputs, float** outputs, int numSamples) override {
+                  if (numSamples <= 0) return;
+
+                  const float* inL = inputs ? inputs[0] : nullptr;
+                  const float* inR = (inputs && inputs[1]) ? inputs[1] : inL;
+                  float* outL = outputs ? outputs[0] : nullptr;
+                  float* outR = (outputs && outputs[1]) ? outputs[1] : nullptr;
+
+                  const float baseCut = 20.0f * std::pow(1000.0f, params_[0]);
+                  const float res = params_[1];
+                  const float drive = params_[2];
+                  const float envAmt = params_[3];
+                  const float mix = params_[4];
+                  const float sr = static_cast<float>(sampleRate_);
+
+                  for (int i = 0; i < numSamples; ++i) {
+                      const float sL = inL ? inL[i] : 0.0f;
+                      const float sR = inR ? inR[i] : sL;
+
+                      const float pk = 0.5f * (std::fabs(sL) + std::fabs(sR));
+                      env_ += (pk - env_) * ((pk > env_) ? 0.05f : 0.0005f);
+
+                      const float cutHz = std::clamp(baseCut + env_ * envAmt * 8000.0f, 20.0f, sr * 0.45f);
+                      const float yL = step_(sL, cutHz, res, drive, sr, sL1_, sL2_);
+                      const float yR = step_(sR, cutHz, res, drive, sr, sR1_, sR2_);
+
+                      if (outL) outL[i] = sL * (1.0f - mix) + yL * mix;
+                      if (outR) outR[i] = sR * (1.0f - mix) + yR * mix;
+                  }
+              }
+
+          private:
+              static float step_(float x, float cutHz, float res, float drive, float sr,
+                                 float& s1, float& s2) {
+                  const float g = 2.0f * std::sin(3.14159265358979323846f * cutHz / sr);
+                  const float k = 1.0f - std::clamp(res, 0.0f, 0.98f) * 0.92f;
+                  const float d = x * (1.0f + std::clamp(drive, 0.0f, 1.0f) * 4.0f);
+                  const float hp = d - s1 - k * s2;
+                  s2 += g * hp;
+                  s1 += g * s2;
+                  return std::tanh(s1);
+              }
+
+              double sampleRate_ = 44100.0;
+              float params_[5]{ 0.35f, 0.20f, 0.15f, 0.50f, 1.00f };
+              float env_ = 0.0f;
+              float sL1_ = 0.0f;
+              float sL2_ = 0.0f;
+              float sR1_ = 0.0f;
+              float sR2_ = 0.0f;
+          };
+
+          MPC_REGISTER_PLUGIN(TwoPoleEnvFilterPlugin)
+          EOF
+
+      - name: Build plugin with SDK tool
+        working-directory: mpc-plugin-builder-sdk
+        run: |
+          python3 tools/build.py plugins/TwoPoleEnvFilter
+
+      - name: Upload built artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwoPoleEnvFilter-AllInOne
+          path: mpc-plugin-builder-sdk/plugins/TwoPoleEnvFilter/build/
