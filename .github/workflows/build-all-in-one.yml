@@ -1,4 +1,4 @@
-name: Build All-In-One - 2 Pole Stereo Env Filter
+name: Build All-In-One - Two Pole Env Filter
 
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
 
           cat <<'EOF' > "$PLUGIN_DIR/mpc-plugin.json"
           {
-            "name": "2 Pole Stereo Env Filter",
+            "name": "Two Pole Env Filter",
             "maker": "CustomARM",
             "type": "effect",
             "version": "1.0.0"
@@ -138,8 +138,24 @@ jobs:
         run: |
           python3 tools/build.py plugins/TwoPoleEnvFilter
 
+      - name: Package clean VST2 Plugins folder
+        run: |
+          OUT_DIR="dist-vst2/VST2 Plugins/CustomARM - VST - Two Pole Env Filter"
+          mkdir -p "$OUT_DIR"
+          SO_FILE=$(find mpc-plugin-builder-sdk/plugins/TwoPoleEnvFilter/build -name "*.so" | head -n 1)
+          cp "$SO_FILE" "$OUT_DIR/TwoPoleEnvFilter.so"
+          cat <<'EOF' > "$OUT_DIR/plugin.json"
+          {
+            "name": "Two Pole Env Filter",
+            "maker": "CustomARM",
+            "type": "effect",
+            "plugin": "TwoPoleEnvFilter.so",
+            "version": "1.0.0"
+          }
+          EOF
+
       - name: Upload built artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TwoPoleEnvFilter-AllInOne
-          path: mpc-plugin-builder-sdk/plugins/TwoPoleEnvFilter/build/
+          name: TwoPoleEnvFilter-VST2
+          path: dist-vst2/
