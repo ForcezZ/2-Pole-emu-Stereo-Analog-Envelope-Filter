@@ -23,21 +23,40 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin with tools/new_plugin.py
-        working-directory: mpc-plugin-builder-sdk
+      - name: Scaffold plugin and locate generated folder and source file
         run: |
-          python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
-          ls -la plugins/
-          PLUGIN_DIR=$(find plugins -maxdepth 1 -mindepth 1 -type d ! -name ".*" | head -n 1)
-          echo "PLUGIN_DIR=$PLUGIN_DIR" >> "$GITHUB_ENV"
-          cat "$PLUGIN_DIR/plugin.json"
+          SDK_DIR="$GITHUB_WORKSPACE/mpc-plugin-builder-sdk"
+          PLUGINS_DIR="$SDK_DIR/plugins"
+          mkdir -p "$PLUGINS_DIR"
 
-      - name: Write stereo envelope filter DSP into generated source file
+          find "$PLUGINS_DIR" -maxdepth 1 -mindepth 1 -type d | sort > /tmp/before_dirs.txt
+
+          (
+            cd "$SDK_DIR"
+            python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect || \
+            python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM"
+          )
+
+          find "$PLUGINS_DIR" -maxdepth 1 -mindepth 1 -type d | sort > /tmp/after_dirs.txt
+          NEW_PLUGIN_DIR=$(comm -13 /tmp/before_dirs.txt /tmp/after_dirs.txt | head -n 1)
+
+          if [ -z "$NEW_PLUGIN_DIR" ]; then
+            NEW_PLUGIN_DIR=$(find "$PLUGINS_DIR" -maxdepth 1 -mindepth 1 -type d ! -name ".*" | head -n 1)
+          fi
+
+          CPP_FILE=$(find "$NEW_PLUGIN_DIR" -name "*.cpp" | head -n 1)
+          echo "Created plugin dir: $NEW_PLUGIN_DIR"
+          echo "Found source file: $CPP_FILE"
+
+          test -n "$NEW_PLUGIN_DIR"
+          test -n "$CPP_FILE"
+
+          echo "NEW_PLUGIN_DIR=$NEW_PLUGIN_DIR" >> "$GITHUB_ENV"
+          echo "CPP_FILE=$CPP_FILE" >> "$GITHUB_ENV"
+
+      - name: Write stereo envelope filter DSP into source file
         run: |
-          CPP_FILE=$(find "${{ env.PLUGIN_DIR }}/src" -name "*.cpp" | head -n 1)
-          echo "Using source file: $CPP_FILE"
-
-          cat <<'EOF' > "$CPP_FILE"
+          cat <<'EOF' > "${{ env.CPP_FILE }}"
           #include "mpc_plugin.h"
           #include <algorithm>
           #include <cmath>
@@ -146,11 +165,12 @@ jobs:
       - name: Build plugin with tools/build.py
         working-directory: mpc-plugin-builder-sdk
         run: |
-          python3 tools/build.py "${{ env.PLUGIN_DIR }}"
-          find "${{ env.PLUGIN_DIR }}/build" -maxdepth 4
+          REL_PLUGIN_DIR="${{ env.NEW_PLUGIN_DIR }}#"
+          REL_PLUGIN_DIR="${REL_PLUGIN_DIR#"$GITHUB_WORKSPACE/mpc-plugin-builder-sdk/"}"
+          python3 tools/build.py "$REL_PLUGIN_DIR"
 
       - name: Upload built artifact
         uses: actions/upload-artifact@v4
         with:
           name: TwoPoleEnvFilter-SDK-Build
-          path: ${{ env.PLUGIN_DIR }}/build/
+          path: ${{ env.NEW_PLUGIN_DIR }}/build/
