@@ -1,0 +1,81 @@
+{
+  "name": "Two Pole Env Filter",
+  "maker": "CustomARM",
+  "version": "1.0.0",
+  "type": "effect",
+  "binary": "VST/two-pole-env-filter-arm32.so",
+  "parameters": [
+    {
+      "id": 0,
+      "name": "Cutoff",
+      "min": 20.0,
+      "max": 20000.0,
+      "default": 1000.0,
+      "unit": "Hz"
+    },
+    {
+      "id": 1,
+      "name": "Resonance",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.5,
+      "unit": "%"
+    },
+    {
+      "id": 2,
+      "name": "Env Depth",
+      "min": -1.0,
+      "max": 1.0,
+      "default": 0.5,
+      "unit": "%"
+    },
+    {
+      "id": 3,
+      "name": "Attack",
+      "min": 1.0,
+      "max": 1000.0,
+      "default": 15.0,
+      "unit": "ms"
+    },
+    {
+      "id": 4,
+      "name": "Release",
+      "min": 10.0,
+      "max": 3000.0,
+      "default": 200.0,
+      "unit": "ms"
+    },
+    {
+      "id": 5,
+      "name": "Sensitivity",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.5,
+      "unit": "%"
+    },
+    {
+      "id": 6,
+      "name": "Drive",
+      "min": 0.0,
+      "max": 24.0,
+      "default": 0.0,
+      "unit": "dB"
+    },
+    {
+      "id": 7,
+      "name": "Mix",
+      "min": 0.0,
+      "max": 100.0,
+      "default": 100.0,
+      "unit": "%"
+    },
+    {
+      "id": 8,
+      "name": "Gain",
+      "min": -24.0,
+      "max": 12.0,
+      "default": 0.0,
+      "unit": "dB"
+    }
+  ]
+}
