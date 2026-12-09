@@ -58,22 +58,20 @@ jobs:
 
               void reset() override {
                   env_ = 0.0f;
-                  sL1_ = 0.0f;
-                  sL2_ = 0.0f;
-                  sR1_ = 0.0f;
-                  sR2_ = 0.0f;
+                  lfoPhase_ = 0.0f;
+                  sL1_ = sL2_ = sR1_ = sR2_ = 0.0f;
               }
 
               int getParameterCount() const override {
-                  return 5;
+                  return 11;
               }
 
               float getParameter(int index) const override {
-                  return (index >= 0 && index < 5) ? params_[index] : 0.0f;
+                  return (index >= 0 && index < 11) ? params_[index] : 0.0f;
               }
 
               void setParameter(int index, float value) override {
-                  if (index >= 0 && index < 5) {
+                  if (index >= 0 && index < 11) {
                       params_[index] = std::clamp(value, 0.0f, 1.0f);
                   }
               }
@@ -89,28 +87,51 @@ jobs:
                   const float baseCut = 20.0f * std::pow(1000.0f, params_[0]);
                   const float res = params_[1];
                   const float drive = params_[2];
-                  const float envAmt = params_[3];
-                  const float mix = params_[4];
+                  const float rectify = params_[3];
+                  const float envMod = params_[4];
+                  const float lfoDepth = params_[5];
+                  const float lfoSpeed = params_[6];
+                  const float outputGain = params_[7] * 2.0f;
+                  const int filterMode = std::clamp(static_cast<int>(std::round(params_[8] * 2.0f)), 0, 2);
+                  const int lfoRange = std::clamp(static_cast<int>(std::round(params_[9] * 2.0f)), 0, 2);
                   const float sr = static_cast<float>(sampleRate_);
+                  const float maxHz = sr * 0.45f;
+                  const float lfoRateHz = (lfoRange == 0) ? (0.5f + lfoSpeed * 19.5f)
+                                        : (lfoRange == 1) ? (0.05f + lfoSpeed * 1.95f)
+                                                        : (0.02f + lfoSpeed * 0.48f);
+                  const float lfoInc = lfoRateHz / sr;
 
                   for (int i = 0; i < numSamples; ++i) {
-                      const float sL = inL ? inL[i] : 0.0f;
-                      const float sR = inR ? inR[i] : sL;
+                      float sL = inL ? inL[i] : 0.0f;
+                      float sR = inR ? inR[i] : sL;
+
+                      if (rectify > 0.0f) {
+                          const float rL = std::fabs(sL);
+                          const float rR = std::fabs(sR);
+                          sL = sL * (1.0f - rectify) + rL * rectify;
+                          sR = sR * (1.0f - rectify) + rR * rectify;
+                      }
 
                       const float pk = 0.5f * (std::fabs(sL) + std::fabs(sR));
                       env_ += (pk - env_) * ((pk > env_) ? 0.05f : 0.0005f);
 
-                      const float cutHz = std::clamp(baseCut + env_ * envAmt * 8000.0f, 20.0f, sr * 0.45f);
-                      const float yL = step_(sL, cutHz, res, drive, sr, sL1_, sL2_);
-                      const float yR = step_(sR, cutHz, res, drive, sr, sR1_, sR2_);
+                      lfoPhase_ += lfoInc;
+                      if (lfoPhase_ >= 1.0f) lfoPhase_ -= 1.0f;
+                      const float lfoVal = std::sin(6.2831853071795864769f * lfoPhase_);
 
-                      if (outL) outL[i] = sL * (1.0f - mix) + yL * mix;
-                      if (outR) outR[i] = sR * (1.0f - mix) + yR * mix;
+                      const float modHz = env_ * envMod * 8000.0f + lfoVal * lfoDepth * 4000.0f;
+                      const float cutHz = std::clamp(baseCut + modHz, 20.0f, maxHz);
+
+                      const float yL = step_(sL, cutHz, res, drive, filterMode, sr, sL1_, sL2_) * outputGain;
+                      const float yR = step_(sR, cutHz, res, drive, filterMode, sr, sR1_, sR2_) * outputGain;
+
+                      if (outL) outL[i] = yL;
+                      if (outR) outR[i] = yR;
                   }
               }
 
           private:
-              static float step_(float x, float cutHz, float res, float drive, float sr,
+              static float step_(float x, float cutHz, float res, float drive, int mode, float sr,
                                  float& s1, float& s2) {
                   const float g = 2.0f * std::sin(3.14159265358979323846f * cutHz / sr);
                   const float k = 1.0f - std::clamp(res, 0.0f, 0.98f) * 0.92f;
@@ -118,12 +139,16 @@ jobs:
                   const float hp = d - s1 - k * s2;
                   s2 += g * hp;
                   s1 += g * s2;
-                  return std::tanh(s1);
+                  float out = s1;
+                  if (mode == 1) out = s2;
+                  else if (mode == 2) out = hp;
+                  return std::tanh(out);
               }
 
               double sampleRate_ = 44100.0;
-              float params_[5]{ 0.35f, 0.20f, 0.15f, 0.50f, 1.00f };
+              float params_[11]{ 0.35f, 0.20f, 0.15f, 0.0f, 0.50f, 0.0f, 0.25f, 0.50f, 0.0f, 0.0f, 0.0f };
               float env_ = 0.0f;
+              float lfoPhase_ = 0.0f;
               float sL1_ = 0.0f;
               float sL2_ = 0.0f;
               float sR1_ = 0.0f;
