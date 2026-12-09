@@ -48,13 +48,12 @@ jobs:
 
       - name: Build 2 Pole emu Stereo Analog Envelope Filter
         run: |
-          cmake --build build-gen1 --config Release --target TwoPoleStereoEnvFilter
+          cmake --build build-gen1 --config Release --target TwoPoleStereoEnvFilter_VST3
 
       - name: Package Gen 1 Bundle
         run: |
           mkdir -p "package-gen1/2 Pole emu Stereo Analog Envelope Filter"
-          find build-gen1 -name "*.vst3" -print -exec cp -r {} "package-gen1/2 Pole emu Stereo Analog Envelope Filter/" \;
-          find build-gen1 -type f -name "*.so" -print -exec cp {} "package-gen1/2 Pole emu Stereo Analog Envelope Filter/" \;
+          find build-gen1 -maxdepth 5 -name "*.vst3" -exec cp -r {} "package-gen1/2 Pole emu Stereo Analog Envelope Filter/" \;
           cp "Controllers/2 Pole emu Stereo Analog Envelope Filter.xmm" "package-gen1/2 Pole emu Stereo Analog Envelope Filter/"
           ls -la "package-gen1/2 Pole emu Stereo Analog Envelope Filter/"
 
