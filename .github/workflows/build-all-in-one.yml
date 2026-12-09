@@ -27,14 +27,9 @@ jobs:
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
-          echo "=== Generated files ==="
-          find "plugins/Two Pole Env Filter" -maxdepth 3
-          echo "=== Template CPP ==="
-          cat "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
-          echo "=== ProcessContext in mpc_plugin.h ==="
-          grep -n -C 12 "struct ProcessContext" framework/mpc_plugin.h || true
+          grep -n -C 15 "struct ProcessContext" framework/mpc_plugin.h || true
 
-      - name: Patch TwoPoleEnvFilter.cpp cleanly
+      - name: Implement TwoPoleEnvFilter DSP with mpc::ProcessContext
         working-directory: mpc-plugin-builder-sdk
         run: |
           cat <<'EOF' > "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
@@ -47,12 +42,16 @@ jobs:
               void prepare(double sampleRate, int maxBlockSize) override {
                   sampleRate_ = (sampleRate > 1000.0) ? sampleRate : 44100.0;
                   (void)maxBlockSize;
+                  reset();
+              }
+
+              void reset() override {
                   env_ = 0.0f;
                   lfoPhase_ = 0.0f;
                   sL1_ = sL2_ = sR1_ = sR2_ = 0.0f;
               }
 
-              void process(ProcessContext& ctx) override {
+              void process(mpc::ProcessContext& ctx) override {
                   const int numSamples = ctx.numSamples;
                   if (numSamples <= 0) return;
 
@@ -134,4 +133,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TwoPoleEnvFilter-SDK-Build
-          path: mpc-plugin-builder-sdk/plugins/TwoPoleEnvFilter/build/
+          path: mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/
