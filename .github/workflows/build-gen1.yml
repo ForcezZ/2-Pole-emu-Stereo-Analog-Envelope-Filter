@@ -20,9 +20,6 @@ jobs:
       - name: Install ARM32 Cross-Compiler & Toolchains
         run: |
           sudo apt-get update
-          sudo - name: Install ARM32 Cross-Compiler & Toolchains
-        run: |
-          sudo apt-get update
           sudo apt-get install -y \
             gcc-arm-linux-gnueabihf \
             g++-arm-linux-gnueabihf \
@@ -36,7 +33,7 @@ jobs:
             libxinerama-dev \
             libxcursor-dev \
             libxcomposite-dev \
-            libgl1-mesa-dev -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf cmake ninja-build libasound2-dev
+            libgl1-mesa-dev
 
       - name: Configure CMake for Gen 1 (ARMv7 Cortex-A17)
         run: |
