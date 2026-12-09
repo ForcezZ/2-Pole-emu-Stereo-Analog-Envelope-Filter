@@ -23,13 +23,26 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin with tools/new_plugin.py
+      - name: Scaffold plugin and inspect ProcessContext in framework/mpc_plugin.h
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
-          grep -n -C 15 "struct ProcessContext" framework/mpc_plugin.h || true
+          echo "=== Generated TwoPoleEnvFilter.cpp ==="
+          cat "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
+          echo "=== ProcessContext definition ==="
+          python3 - <<'PY'
+          from pathlib import Path
+          text = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
+          idx = text.find("ProcessContext")
+          if idx != -1:
+              print(text[max(0, idx - 120):min(len(text), idx + 1400)])
+          else:
+              print("ProcessContext not found; printing Plugin class:")
+              p_idx = text.find("class Plugin")
+              print(text[max(0, p_idx - 50):min(len(text), p_idx + 2000)])
+          PY
 
-      - name: Implement TwoPoleEnvFilter DSP with mpc::ProcessContext
+      - name: Write TwoPoleEnvFilter DSP using ProcessContext from mpc_plugin.h
         working-directory: mpc-plugin-builder-sdk
         run: |
           cat <<'EOF' > "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
@@ -52,7 +65,7 @@ jobs:
               }
 
               void process(mpc::ProcessContext& ctx) override {
-                  const int numSamples = ctx.numSamples;
+                  const int numSamples = ctx.numFrames;
                   if (numSamples <= 0) return;
 
                   const float* inL = (ctx.inputs && ctx.numInputs > 0) ? ctx.inputs[0] : nullptr;
@@ -85,8 +98,8 @@ jobs:
                       const float cutHz = std::clamp(baseCut + env_ * envMod_ * 8000.0f + lfoVal * lfoDepth_ * 4000.0f,
                                                      20.0f, maxHz);
 
-                      const float yL = step_(sL, cutHz, resonance_, drive_, sr, sL1_, sL2_) * (output_ * 2.0f);
-                      const float yR = step_(sR, cutHz, resonance_, drive_, sr, sR1_, sR2_) * (output_ * 2.0f);
+                      const float yL = step_(sL, cutHz, res_, drive_, sr, sL1_, sL2_) * (output_ * 2.0f);
+                      const float yR = step_(sR, cutHz, res_, drive_, sr, sR1_, sR2_) * (output_ * 2.0f);
 
                       if (outL) outL[i] = yL;
                       if (outR) outR[i] = yR;
@@ -107,7 +120,7 @@ jobs:
 
               double sampleRate_ = 44100.0;
               float cutoff_ = 0.35f;
-              float resonance_ = 0.20f;
+              float res_ = 0.20f;
               float drive_ = 0.15f;
               float rectify_ = 0.0f;
               float envMod_ = 0.50f;
