@@ -45,14 +45,19 @@ jobs:
           fi
 
           CPP_FILE=$(find "$NEW_PLUGIN_DIR" -name "*.cpp" | head -n 1)
+          PLUGIN_NAME=$(basename "$NEW_PLUGIN_DIR")
+
           echo "Created plugin dir: $NEW_PLUGIN_DIR"
           echo "Found source file: $CPP_FILE"
+          echo "Plugin folder name: $PLUGIN_NAME"
 
           test -n "$NEW_PLUGIN_DIR"
           test -n "$CPP_FILE"
+          test -n "$PLUGIN_NAME"
 
           echo "NEW_PLUGIN_DIR=$NEW_PLUGIN_DIR" >> "$GITHUB_ENV"
           echo "CPP_FILE=$CPP_FILE" >> "$GITHUB_ENV"
+          echo "PLUGIN_NAME=$PLUGIN_NAME" >> "$GITHUB_ENV"
 
       - name: Write stereo envelope filter DSP into source file
         run: |
@@ -165,9 +170,8 @@ jobs:
       - name: Build plugin with tools/build.py
         working-directory: mpc-plugin-builder-sdk
         run: |
-          REL_PLUGIN_DIR="${{ env.NEW_PLUGIN_DIR }}#"
-          REL_PLUGIN_DIR="${REL_PLUGIN_DIR#"$GITHUB_WORKSPACE/mpc-plugin-builder-sdk/"}"
-          python3 tools/build.py "$REL_PLUGIN_DIR"
+          python3 tools/build.py "plugins/${{ env.PLUGIN_NAME }}"
+          find "${{ env.NEW_PLUGIN_DIR }}/build" -maxdepth 4
 
       - name: Upload built artifact
         uses: actions/upload-artifact@v4
