@@ -19,6 +19,7 @@ jobs:
 
       - name: Install ARM32 Cross-Compiler & Toolchains
         run: |
+          sudo dpkg --add-architecture armhf
           sudo apt-get update
           sudo apt-get install -y \
             gcc-arm-linux-gnueabihf \
@@ -33,9 +34,20 @@ jobs:
             libxinerama-dev \
             libxcursor-dev \
             libxcomposite-dev \
-            libgl1-mesa-dev
+            libgl1-mesa-dev \
+            libasound2-dev:armhf \
+            libfreetype6-dev:armhf \
+            libx11-dev:armhf \
+            libxrandr-dev:armhf \
+            libxinerama-dev:armhf \
+            libxcursor-dev:armhf \
+            libxcomposite-dev:armhf \
+            libgl1-mesa-dev:armhf
 
       - name: Configure CMake for Gen 1 (ARMv7 Cortex-A17)
+        env:
+          PKG_CONFIG_PATH: /usr/lib/arm-linux-gnueabihf/pkgconfig
+          PKG_CONFIG_LIBDIR: /usr/lib/arm-linux-gnueabihf/pkgconfig
         run: |
           cmake -B build-gen1 -G Ninja \
             -DCMAKE_SYSTEM_NAME=Linux \
@@ -53,7 +65,7 @@ jobs:
       - name: Package Gen 1 Bundle
         run: |
           mkdir -p "package-gen1/2 Pole emu Stereo Analog Envelope Filter"
-          find build-gen1 -maxdepth 5 -name "*.vst3" -exec cp -r {} "package-gen1/2 Pole emu Stereo Analog Envelope Filter/" \;
+          find build-gen1 -maxdepth 6 -name "*.vst3" -exec cp -r {} "package-gen1/2 Pole emu Stereo Analog Envelope Filter/" \;
           cp "Controllers/2 Pole emu Stereo Analog Envelope Filter.xmm" "package-gen1/2 Pole emu Stereo Analog Envelope Filter/"
           ls -la "package-gen1/2 Pole emu Stereo Analog Envelope Filter/"
 
