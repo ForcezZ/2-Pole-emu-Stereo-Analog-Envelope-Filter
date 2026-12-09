@@ -53,8 +53,11 @@ jobs:
       - name: Package Gen 2 Bundle
         run: |
           mkdir -p "package-gen2/2 Pole emu Stereo Analog Envelope Filter"
-          find build-gen2 -name "*.so" -exec cp {} "package-gen2/2 Pole emu Stereo Analog Envelope Filter/" \;
+          echo "Zoeken naar gebouwde .vst3 bundels en .so bestanden:"
+          find build-gen2 -name "*.vst3" -print -exec cp -r {} "package-gen2/2 Pole emu Stereo Analog Envelope Filter/" \;
+          find build-gen2 -type f -name "*.so" -print -exec cp {} "package-gen2/2 Pole emu Stereo Analog Envelope Filter/" \;
           cp "Controllers/2 Pole emu Stereo Analog Envelope Filter.xmm" "package-gen2/2 Pole emu Stereo Analog Envelope Filter/"
+          ls -la "package-gen2/2 Pole emu Stereo Analog Envelope Filter/"
 
       - name: Upload Gen 2 Artifact
         uses: actions/upload-artifact@v4
