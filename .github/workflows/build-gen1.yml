@@ -62,7 +62,7 @@ jobs:
             -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
             -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
             -DCMAKE_C_FLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon-vfpv4 -O3 -fPIC" \
-            -DCMAKE_CXX_FLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon-vfpv4 -O3 -fPIC" \
+            -DCMAKE_CXX_FLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon-vfpv4 -O3 -fPIC -DJUCE_GENERATE_VST3_MANIFEST=0" \
             -DCMAKE_EXE_LINKER_FLAGS="-L/usr/lib/arm-linux-gnueabihf -Wl,-rpath-link,/usr/lib/arm-linux-gnueabihf" \
             -DCMAKE_SHARED_LINKER_FLAGS="-L/usr/lib/arm-linux-gnueabihf -Wl,-rpath-link,/usr/lib/arm-linux-gnueabihf" \
             -DCMAKE_BUILD_TYPE=Release
