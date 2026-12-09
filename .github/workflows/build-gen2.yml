@@ -44,15 +44,21 @@ jobs:
             libasound2-dev:armhf \
             libfreetype6-dev:armhf
 
+          cat <<'EOF' | sudo tee /usr/local/bin/arm-pkg-config
+          #!/usr/bin/env bash
+          export PKG_CONFIG_PATH=/usr/lib/arm-linux-gnueabihf/pkgconfig
+          export PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig
+          exec /usr/bin/pkg-config "$@"
+          EOF
+          sudo chmod +x /usr/local/bin/arm-pkg-config
+
       - name: Configure CMake for Gen 2 (Optimized ARMv7-A / NEON)
-        env:
-          PKG_CONFIG_PATH: /usr/lib/arm-linux-gnueabihf/pkgconfig
-          PKG_CONFIG_LIBDIR: /usr/lib/arm-linux-gnueabihf/pkgconfig
         run: |
           cmake -B build-gen2 -G Ninja \
             -DCMAKE_SYSTEM_NAME=Linux \
             -DCMAKE_SYSTEM_PROCESSOR=arm \
             -DCMAKE_LIBRARY_ARCHITECTURE=arm-linux-gnueabihf \
+            -DPKG_CONFIG_EXECUTABLE=/usr/local/bin/arm-pkg-config \
             -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
             -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
             -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a17 -mfloat-abi=hard -mfpu=neon-vfpv4 -O3 -ffast-math -fPIC" \
