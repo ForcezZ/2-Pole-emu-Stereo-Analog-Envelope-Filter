@@ -20,7 +20,23 @@ jobs:
       - name: Install ARM32 Cross-Compiler & Toolchains
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf cmake ninja-build libasound2-dev
+          sudo - name: Install ARM32 Cross-Compiler & Toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc-arm-linux-gnueabihf \
+            g++-arm-linux-gnueabihf \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libasound2-dev \
+            libfreetype6-dev \
+            libx11-dev \
+            libxrandr-dev \
+            libxinerama-dev \
+            libxcursor-dev \
+            libxcomposite-dev \
+            libgl1-mesa-dev -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf cmake ninja-build libasound2-dev
 
       - name: Configure CMake for Gen 2 (Optimized ARMv7-A / NEON)
         run: |
