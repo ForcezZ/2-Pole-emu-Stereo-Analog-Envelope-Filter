@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MidiMap name="2 Pole emu Stereo Analog Envelope Filter" device="nanoKEY Studio" version="1.0">
+  <Mapping name="XY_Cutoff" type="CC" channel="1" controller="16" target="PluginParam:cutoff" mode="Absolute"/>
+  <Mapping name="XY_Resonance" type="CC" channel="1" controller="17" target="PluginParam:resonance" mode="Absolute"/>
+  <Mapping name="XY_Trigger" type="CC" channel="1" controller="18" target="PluginParam:trigger" mode="Trigger"/>
+
+  <Mapping name="Knob1_Cutoff" type="CC" channel="1" controller="20" target="PluginParam:cutoff" mode="Absolute"/>
+  <Mapping name="Knob2_Resonance" type="CC" channel="1" controller="21" target="PluginParam:resonance" mode="Absolute"/>
+  <Mapping name="Knob3_Drive" type="CC" channel="1" controller="22" target="PluginParam:drive" mode="Absolute"/>
+  <Mapping name="Knob4_Rectify" type="CC" channel="1" controller="23" target="PluginParam:rectify" mode="Absolute"/>
+  <Mapping name="Knob5_EnvMod" type="CC" channel="1" controller="24" target="PluginParam:env_mod" mode="Absolute"/>
+  <Mapping name="Knob6_LFO_Depth" type="CC" channel="1" controller="25" target="PluginParam:lfo_depth" mode="Absolute"/>
+  <Mapping name="Knob7_LFO_Speed" type="CC" channel="1" controller="26" target="PluginParam:lfo_speed" mode="Absolute"/>
+  <Mapping name="Knob8_Output" type="CC" channel="1" controller="27" target="PluginParam:output" mode="Absolute"/>
+
+  <Mapping name="Pad1_LP" type="CC" channel="1" controller="30" target="PluginParam:filter_mode" value="0" mode="Momentary"/>
+  <Mapping name="Pad2_BP" type="CC" channel="1" controller="31" target="PluginParam:filter_mode" value="1" mode="Momentary"/>
+  <Mapping name="Pad3_HP" type="CC" channel="1" controller="32" target="PluginParam:filter_mode" value="2" mode="Momentary"/>
+  <Mapping name="Pad4_Trigger" type="CC" channel="1" controller="33" target="PluginParam:trigger" mode="Momentary"/>
+  <Mapping name="Pad5_Fast" type="CC" channel="1" controller="34" target="PluginParam:lfo_range" value="0" mode="Momentary"/>
+  <Mapping name="Pad6_Slow" type="CC" channel="1" controller="35" target="PluginParam:lfo_range" value="1" mode="Momentary"/>
+  <Mapping name="Pad7_Gemutlich" type="CC" channel="1" controller="36" target="PluginParam:lfo_range" value="2" mode="Momentary"/>
+  <Mapping name="Pad8_ModSource" type="CC" channel="1" controller="37" target="PluginParam:mod_source" mode="Step"/>
+</MidiMap>
