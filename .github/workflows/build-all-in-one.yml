@@ -27,7 +27,6 @@ jobs:
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
-          echo "=== ProcessContext in framework/mpc_plugin.h ==="
           python3 - <<'PY'
           from pathlib import Path
           h = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
@@ -50,14 +49,12 @@ jobs:
           ctx_match = re.search(r"struct\s+ProcessContext\s*\{.*?\};", h_text, re.S)
           ctx_block = ctx_match.group(0) if ctx_match else ""
 
-          # Detect sample count field in ProcessContext
           n_field = None
           for cand in ("numSamples", "numFrames", "frames", "samples", "nFrames", "sampleCount", "blockSize"):
               if re.search(rf"\b{cand}\b", ctx_block):
                   n_field = cand
                   break
 
-          # Detect input/output fields in ProcessContext
           in_field = None
           for cand in ("inputs", "in", "input", "inChannels"):
               if re.search(rf"\b{cand}\b", ctx_block):
@@ -85,8 +82,8 @@ jobs:
           print(f"Detected fields -> n: {n_field}, in: {in_field}, out: {out_field}, numIn: {num_in_field}, numOut: {num_out_field}")
 
           n_expr = f"ctx.{n_field}" if n_field else "0"
-          in_l_expr = f"({in_field} && {num_in_field} > 0) ? ctx.{in_field}[0] : nullptr".replace("&&", f"ctx.{in_field} &&", 1) if in_field else "nullptr"
-          in_r_expr = f"({num_in_field} > 1 && ctx.{in_field}[1]) ? ctx.{in_field}[1] : inL" if in_field else "inL"
+          in_l_expr = f"(ctx.{in_field} && {num_in_field} > 0) ? ctx.{in_field}[0] : nullptr" if in_field else "nullptr"
+          in_r_expr = f"(ctx.{in_field} && {num_in_field} > 1 && ctx.{in_field}[1]) ? ctx.{in_field}[1] : inL" if in_field else "inL"
           out_l_expr = f"(ctx.{out_field} && {num_out_field} > 0) ? ctx.{out_field}[0] : nullptr" if out_field else "nullptr"
           out_r_expr = f"(ctx.{out_field} && {num_out_field} > 1 && ctx.{out_field}[1]) ? ctx.{out_field}[1] : outL" if out_field else "outL"
 
@@ -176,20 +173,4 @@ jobs:
               float sL1_ = 0.0f;
               float sL2_ = 0.0f;
               float sR1_ = 0.0f;
-              float sR2_ = 0.0f;
-          }};
-          """
-          Path("plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp").write_text(cpp_code, encoding="utf-8")
-          PY
-
-      - name: Build plugin with tools/build.py
-        working-directory: mpc-plugin-builder-sdk
-        run: |
-          python3 tools/build.py "plugins/Two Pole Env Filter"
-          find "plugins/Two Pole Env Filter/build" -maxdepth 4
-
-      - name: Upload built artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TwoPoleEnvFilter-SDK-Build
-          path: mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/
+              float sR2
