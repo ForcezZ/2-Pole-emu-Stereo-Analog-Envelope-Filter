@@ -1,0 +1,50 @@
+name: Build Gen 1 - 2 Pole emu Stereo Analog Envelope Filter
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-gen1:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install ARM32 Cross-Compiler & Toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf cmake ninja-build libasound2-dev
+
+      - name: Configure CMake for Gen 1 (ARMv7 Cortex-A17)
+        run: |
+          cmake -B build-gen1 -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=arm \
+            -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
+            -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
+            -DCMAKE_C_FLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon-vfpv4 -O3 -fPIC" \
+            -DCMAKE_CXX_FLAGS="-march=armv7-a -mfloat-abi=hard -mfpu=neon-vfpv4 -O3 -fPIC" \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build 2 Pole emu Stereo Analog Envelope Filter
+        run: |
+          cmake --build build-gen1 --config Release --target TwoPoleStereoEnvFilter
+
+      - name: Package Gen 1 Bundle
+        run: |
+          mkdir -p "package-gen1/2 Pole emu Stereo Analog Envelope Filter"
+          find build-gen1 -name "*.so" -exec cp {} "package-gen1/2 Pole emu Stereo Analog Envelope Filter/" \;
+          cp "Controllers/2 Pole emu Stereo Analog Envelope Filter.xmm" "package-gen1/2 Pole emu Stereo Analog Envelope Filter/"
+
+      - name: Upload Gen 1 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2 Pole emu Stereo Analog Envelope Filter - Gen1
+          path: package-gen1/
