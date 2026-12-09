@@ -23,129 +23,32 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin and inspect mpc::Plugin and MPC_PLUGIN_ENTRY_BODY
+      - name: Scaffold plugin and print SDK template & headers
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
+          echo "=== Generated plugin.json ==="
+          cat "plugins/Two Pole Env Filter/plugin.json"
+          echo "=== Generated TwoPoleEnvFilter.cpp ==="
+          cat "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
+          echo "=== ProcessContext & Plugin in mpc_plugin.h ==="
           python3 - <<'PY'
           from pathlib import Path
           h = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
-          p_idx = h.find("class Plugin")
-          if p_idx != -1:
-              print("=== class Plugin ===")
-              print(h[p_idx:p_idx + 1400])
-          m_idx = h.find("MPC_PLUGIN_ENTRY_BODY")
-          if m_idx != -1:
-              print("=== MPC_PLUGIN_ENTRY_BODY ===")
-              print(h[max(0, m_idx - 100):m_idx + 900])
+          for marker in ("struct ProcessContext", "class Plugin", "MPC_PLUGIN_ENTRY_BODY"):
+              i = h.find(marker)
+              if i != -1:
+                  print(f"--- {marker} ---")
+                  print(h[max(0, i - 80):min(len(h), i + 1200)])
           PY
 
-      - name: Write TwoPoleEnvFilter.cpp
-        working-directory: mpc-plugin-builder-sdk
-        run: |
-          cat <<'EOF' > "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
-          #include "mpc_plugin.h"
-          #include <algorithm>
-          #include <cmath>
-
-          class TwoPoleEnvFilter final : public mpc::Plugin {
-          public:
-              TwoPoleEnvFilter() = default;
-
-              void prepare(double sampleRate, int maxBlockSize) override {
-                  sampleRate_ = (sampleRate > 1000.0) ? sampleRate : 44100.0;
-                  (void)maxBlockSize;
-                  reset();
-              }
-
-              void reset() override {
-                  env_ = 0.0f;
-                  lfoPhase_ = 0.0f;
-                  sL1_ = sL2_ = sR1_ = sR2_ = 0.0f;
-              }
-
-              void process(mpc::ProcessContext& ctx) override {
-                  const int numSamples = ctx.numFrames;
-                  if (numSamples <= 0) return;
-
-                  const float* inL = (ctx.inputs && ctx.numInputs > 0) ? ctx.inputs[0] : nullptr;
-                  const float* inR = (ctx.inputs && ctx.numInputs > 1 && ctx.inputs[1]) ? ctx.inputs[1] : inL;
-                  float* outL = (ctx.outputs && ctx.numOutputs > 0) ? ctx.outputs[0] : nullptr;
-                  float* outR = (ctx.outputs && ctx.numOutputs > 1 && ctx.outputs[1]) ? ctx.outputs[1] : nullptr;
-
-                  const float baseCut = 20.0f * std::pow(1000.0f, cutoff_);
-                  const float sr = static_cast<float>(sampleRate_);
-                  const float maxHz = sr * 0.45f;
-                  const float lfoRateHz = 0.05f + lfoSpeed_ * 12.0f;
-                  const float lfoInc = lfoRateHz / sr;
-
-                  for (int i = 0; i < numSamples; ++i) {
-                      float sL = inL ? inL[i] : 0.0f;
-                      float sR = inR ? inR[i] : sL;
-
-                      if (rectify_ > 0.0f) {
-                          sL = sL * (1.0f - rectify_) + std::fabs(sL) * rectify_;
-                          sR = sR * (1.0f - rectify_) + std::fabs(sR) * rectify_;
-                      }
-
-                      const float pk = 0.5f * (std::fabs(sL) + std::fabs(sR));
-                      env_ += (pk - env_) * ((pk > env_) ? 0.05f : 0.0005f);
-
-                      lfoPhase_ += lfoInc;
-                      if (lfoPhase_ >= 1.0f) lfoPhase_ -= 1.0f;
-                      const float lfoVal = std::sin(6.2831853071795864769f * lfoPhase_);
-
-                      const float cutHz = std::clamp(baseCut + env_ * envMod_ * 8000.0f + lfoVal * lfoDepth_ * 4000.0f,
-                                                     20.0f, maxHz);
-
-                      const float yL = step_(sL, cutHz, res_, drive_, sr, sL1_, sL2_) * (output_ * 2.0f);
-                      const float yR = step_(sR, cutHz, res_, drive_, sr, sR1_, sR2_) * (output_ * 2.0f);
-
-                      if (outL) outL[i] = yL;
-                      if (outR) outR[i] = yR;
-                  }
-              }
-
-          private:
-              static float step_(float x, float cutHz, float res, float drive, float sr,
-                                 float& s1, float& s2) {
-                  const float g = 2.0f * std::sin(3.14159265358979323846f * cutHz / sr);
-                  const float k = 1.0f - std::clamp(res, 0.0f, 0.98f) * 0.92f;
-                  const float d = x * (1.0f + std::clamp(drive, 0.0f, 1.0f) * 4.0f);
-                  const float hp = d - s1 - k * s2;
-                  s2 += g * hp;
-                  s1 += g * s2;
-                  return std::tanh(s1);
-              }
-
-              double sampleRate_ = 44100.0;
-              float cutoff_ = 0.35f;
-              float res_ = 0.20f;
-              float drive_ = 0.15f;
-              float rectify_ = 0.0f;
-              float envMod_ = 0.50f;
-              float lfoDepth_ = 0.0f;
-              float lfoSpeed_ = 0.25f;
-              float output_ = 0.50f;
-              float env_ = 0.0f;
-              float lfoPhase_ = 0.0f;
-              float sL1_ = 0.0f;
-              float sL2_ = 0.0f;
-              float sR1_ = 0.0f;
-              float sR2_ = 0.0f;
-          };
-
-          MPC_PLUGIN_ENTRY(TwoPoleEnvFilter)
-          EOF
-
-      - name: Build plugin with tools/build.py
+      - name: Build scaffold first to verify clean SDK baseline
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/build.py "plugins/Two Pole Env Filter"
-          find "plugins/Two Pole Env Filter/build" -maxdepth 4
 
-      - name: Upload built artifact
+      - name: Upload build output
         uses: actions/upload-artifact@v4
         with:
-          name: TwoPoleEnvFilter-SDK-Build
+          name: TwoPoleEnvFilter-SDK-Output
           path: mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/
