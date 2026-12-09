@@ -23,27 +23,21 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Install ARM32 toolchain and Python dependencies
+      - name: Scaffold plugin with tools/new_plugin.py
+        working-directory: mpc-plugin-builder-sdk
         run: |
-          sudo apt-get update
-          sudo apt-get install -y g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf python3
+          python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
+          ls -la plugins/
+          PLUGIN_DIR=$(find plugins -maxdepth 1 -mindepth 1 -type d ! -name ".*" | head -n 1)
+          echo "PLUGIN_DIR=$PLUGIN_DIR" >> "$GITHUB_ENV"
+          cat "$PLUGIN_DIR/plugin.json"
 
-      - name: Create plugin files inside SDK
+      - name: Write stereo envelope filter DSP into generated source file
         run: |
-          PLUGIN_DIR="mpc-plugin-builder-sdk/plugins/TwoPoleEnvFilter"
-          mkdir -p "$PLUGIN_DIR/src"
-          cp "repo/Source/TwoPoleFilter.h" "$PLUGIN_DIR/src/" 2>/dev/null || true
+          CPP_FILE=$(find "${{ env.PLUGIN_DIR }}/src" -name "*.cpp" | head -n 1)
+          echo "Using source file: $CPP_FILE"
 
-          cat <<'EOF' > "$PLUGIN_DIR/mpc-plugin.json"
-          {
-            "name": "Two Pole Env Filter",
-            "maker": "CustomARM",
-            "type": "effect",
-            "version": "1.0.0"
-          }
-          EOF
-
-          cat <<'EOF' > "$PLUGIN_DIR/src/PluginEntry.cpp"
+          cat <<'EOF' > "$CPP_FILE"
           #include "mpc_plugin.h"
           #include <algorithm>
           #include <cmath>
@@ -63,15 +57,15 @@ jobs:
               }
 
               int getParameterCount() const override {
-                  return 11;
+                  return 8;
               }
 
               float getParameter(int index) const override {
-                  return (index >= 0 && index < 11) ? params_[index] : 0.0f;
+                  return (index >= 0 && index < 8) ? params_[index] : 0.0f;
               }
 
               void setParameter(int index, float value) override {
-                  if (index >= 0 && index < 11) {
+                  if (index >= 0 && index < 8) {
                       params_[index] = std::clamp(value, 0.0f, 1.0f);
                   }
               }
@@ -92,13 +86,9 @@ jobs:
                   const float lfoDepth = params_[5];
                   const float lfoSpeed = params_[6];
                   const float outputGain = params_[7] * 2.0f;
-                  const int filterMode = std::clamp(static_cast<int>(std::round(params_[8] * 2.0f)), 0, 2);
-                  const int lfoRange = std::clamp(static_cast<int>(std::round(params_[9] * 2.0f)), 0, 2);
                   const float sr = static_cast<float>(sampleRate_);
                   const float maxHz = sr * 0.45f;
-                  const float lfoRateHz = (lfoRange == 0) ? (0.5f + lfoSpeed * 19.5f)
-                                        : (lfoRange == 1) ? (0.05f + lfoSpeed * 1.95f)
-                                                        : (0.02f + lfoSpeed * 0.48f);
+                  const float lfoRateHz = 0.05f + lfoSpeed * 12.0f;
                   const float lfoInc = lfoRateHz / sr;
 
                   for (int i = 0; i < numSamples; ++i) {
@@ -106,10 +96,8 @@ jobs:
                       float sR = inR ? inR[i] : sL;
 
                       if (rectify > 0.0f) {
-                          const float rL = std::fabs(sL);
-                          const float rR = std::fabs(sR);
-                          sL = sL * (1.0f - rectify) + rL * rectify;
-                          sR = sR * (1.0f - rectify) + rR * rectify;
+                          sL = sL * (1.0f - rectify) + std::fabs(sL) * rectify;
+                          sR = sR * (1.0f - rectify) + std::fabs(sR) * rectify;
                       }
 
                       const float pk = 0.5f * (std::fabs(sL) + std::fabs(sR));
@@ -119,11 +107,11 @@ jobs:
                       if (lfoPhase_ >= 1.0f) lfoPhase_ -= 1.0f;
                       const float lfoVal = std::sin(6.2831853071795864769f * lfoPhase_);
 
-                      const float modHz = env_ * envMod * 8000.0f + lfoVal * lfoDepth * 4000.0f;
-                      const float cutHz = std::clamp(baseCut + modHz, 20.0f, maxHz);
+                      const float cutHz = std::clamp(baseCut + env_ * envMod * 8000.0f + lfoVal * lfoDepth * 4000.0f,
+                                                     20.0f, maxHz);
 
-                      const float yL = step_(sL, cutHz, res, drive, filterMode, sr, sL1_, sL2_) * outputGain;
-                      const float yR = step_(sR, cutHz, res, drive, filterMode, sr, sR1_, sR2_) * outputGain;
+                      const float yL = step_(sL, cutHz, res, drive, sr, sL1_, sL2_) * outputGain;
+                      const float yR = step_(sR, cutHz, res, drive, sr, sR1_, sR2_) * outputGain;
 
                       if (outL) outL[i] = yL;
                       if (outR) outR[i] = yR;
@@ -131,7 +119,7 @@ jobs:
               }
 
           private:
-              static float step_(float x, float cutHz, float res, float drive, int mode, float sr,
+              static float step_(float x, float cutHz, float res, float drive, float sr,
                                  float& s1, float& s2) {
                   const float g = 2.0f * std::sin(3.14159265358979323846f * cutHz / sr);
                   const float k = 1.0f - std::clamp(res, 0.0f, 0.98f) * 0.92f;
@@ -139,14 +127,11 @@ jobs:
                   const float hp = d - s1 - k * s2;
                   s2 += g * hp;
                   s1 += g * s2;
-                  float out = s1;
-                  if (mode == 1) out = s2;
-                  else if (mode == 2) out = hp;
-                  return std::tanh(out);
+                  return std::tanh(s1);
               }
 
               double sampleRate_ = 44100.0;
-              float params_[11]{ 0.35f, 0.20f, 0.15f, 0.0f, 0.50f, 0.0f, 0.25f, 0.50f, 0.0f, 0.0f, 0.0f };
+              float params_[8]{ 0.35f, 0.20f, 0.15f, 0.0f, 0.50f, 0.0f, 0.25f, 0.50f };
               float env_ = 0.0f;
               float lfoPhase_ = 0.0f;
               float sL1_ = 0.0f;
@@ -158,29 +143,14 @@ jobs:
           MPC_REGISTER_PLUGIN(TwoPoleEnvFilterPlugin)
           EOF
 
-      - name: Build plugin with SDK tool
+      - name: Build plugin with tools/build.py
         working-directory: mpc-plugin-builder-sdk
         run: |
-          python3 tools/build.py plugins/TwoPoleEnvFilter
-
-      - name: Package clean VST2 Plugins folder
-        run: |
-          OUT_DIR="dist-vst2/VST2 Plugins/CustomARM - VST - Two Pole Env Filter"
-          mkdir -p "$OUT_DIR"
-          SO_FILE=$(find mpc-plugin-builder-sdk/plugins/TwoPoleEnvFilter/build -name "*.so" | head -n 1)
-          cp "$SO_FILE" "$OUT_DIR/TwoPoleEnvFilter.so"
-          cat <<'EOF' > "$OUT_DIR/plugin.json"
-          {
-            "name": "Two Pole Env Filter",
-            "maker": "CustomARM",
-            "type": "effect",
-            "plugin": "TwoPoleEnvFilter.so",
-            "version": "1.0.0"
-          }
-          EOF
+          python3 tools/build.py "${{ env.PLUGIN_DIR }}"
+          find "${{ env.PLUGIN_DIR }}/build" -maxdepth 4
 
       - name: Upload built artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TwoPoleEnvFilter-VST2
-          path: dist-vst2/
+          name: TwoPoleEnvFilter-SDK-Build
+          path: ${{ env.PLUGIN_DIR }}/build/
