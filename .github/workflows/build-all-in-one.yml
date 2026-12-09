@@ -23,50 +23,26 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin and locate generated folder and source file
+      - name: Scaffold plugin with tools/new_plugin.py
+        working-directory: mpc-plugin-builder-sdk
         run: |
-          SDK_DIR="$GITHUB_WORKSPACE/mpc-plugin-builder-sdk"
-          PLUGINS_DIR="$SDK_DIR/plugins"
-          mkdir -p "$PLUGINS_DIR"
+          python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
+          echo "=== Generated plugin files ==="
+          find "plugins/Two Pole Env Filter" -maxdepth 3
+          echo "=== Generated C++ template ==="
+          cat "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
+          echo "=== mpc_plugin.h virtual methods ==="
+          grep -n "virtual " framework/mpc_plugin.h || true
 
-          find "$PLUGINS_DIR" -maxdepth 1 -mindepth 1 -type d | sort > /tmp/before_dirs.txt
-
-          (
-            cd "$SDK_DIR"
-            python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect || \
-            python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM"
-          )
-
-          find "$PLUGINS_DIR" -maxdepth 1 -mindepth 1 -type d | sort > /tmp/after_dirs.txt
-          NEW_PLUGIN_DIR=$(comm -13 /tmp/before_dirs.txt /tmp/after_dirs.txt | head -n 1)
-
-          if [ -z "$NEW_PLUGIN_DIR" ]; then
-            NEW_PLUGIN_DIR=$(find "$PLUGINS_DIR" -maxdepth 1 -mindepth 1 -type d ! -name ".*" | head -n 1)
-          fi
-
-          CPP_FILE=$(find "$NEW_PLUGIN_DIR" -name "*.cpp" | head -n 1)
-          PLUGIN_NAME=$(basename "$NEW_PLUGIN_DIR")
-
-          echo "Created plugin dir: $NEW_PLUGIN_DIR"
-          echo "Found source file: $CPP_FILE"
-          echo "Plugin folder name: $PLUGIN_NAME"
-
-          test -n "$NEW_PLUGIN_DIR"
-          test -n "$CPP_FILE"
-          test -n "$PLUGIN_NAME"
-
-          echo "NEW_PLUGIN_DIR=$NEW_PLUGIN_DIR" >> "$GITHUB_ENV"
-          echo "CPP_FILE=$CPP_FILE" >> "$GITHUB_ENV"
-          echo "PLUGIN_NAME=$PLUGIN_NAME" >> "$GITHUB_ENV"
-
-      - name: Write stereo envelope filter DSP into source file
+      - name: Implement TwoPoleEnvFilter DSP using mpc::Plugin SDK 1.1 API
+        working-directory: mpc-plugin-builder-sdk
         run: |
-          cat <<'EOF' > "${{ env.CPP_FILE }}"
+          cat <<'EOF' > "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
           #include "mpc_plugin.h"
           #include <algorithm>
           #include <cmath>
 
-          class TwoPoleEnvFilterPlugin final : public mpc::Plugin {
+          class TwoPoleEnvFilter final : public mpc::Plugin {
           public:
               void prepare(double sampleRate, int maxBlockSize) override {
                   sampleRate_ = (sampleRate > 1000.0) ? sampleRate : 44100.0;
@@ -74,33 +50,34 @@ jobs:
                   reset();
               }
 
-              void reset() override {
+              void reset() {
                   env_ = 0.0f;
                   lfoPhase_ = 0.0f;
                   sL1_ = sL2_ = sR1_ = sR2_ = 0.0f;
               }
 
-              int getParameterCount() const override {
+              int getParameterCount() const {
                   return 8;
               }
 
-              float getParameter(int index) const override {
-                  return (index >= 0 && index < 8) ? params_[index] : 0.0f;
+              float getParameter(int index) const {
+                  if (index < 0 || index >= 8) return 0.0f;
+                  return params_[index];
               }
 
-              void setParameter(int index, float value) override {
-                  if (index >= 0 && index < 8) {
-                      params_[index] = std::clamp(value, 0.0f, 1.0f);
-                  }
+              void setParameter(int index, float value) {
+                  if (index < 0 || index >= 8) return;
+                  params_[index] = std::clamp(value, 0.0f, 1.0f);
               }
 
-              void process(float** inputs, float** outputs, int numSamples) override {
+              void process(ProcessContext& ctx) override {
+                  const int numSamples = ctx.numSamples;
                   if (numSamples <= 0) return;
 
-                  const float* inL = inputs ? inputs[0] : nullptr;
-                  const float* inR = (inputs && inputs[1]) ? inputs[1] : inL;
-                  float* outL = outputs ? outputs[0] : nullptr;
-                  float* outR = (outputs && outputs[1]) ? outputs[1] : nullptr;
+                  const float* inL = (ctx.inputs && ctx.numInputs > 0) ? ctx.inputs[0] : nullptr;
+                  const float* inR = (ctx.inputs && ctx.numInputs > 1 && ctx.inputs[1]) ? ctx.inputs[1] : inL;
+                  float* outL = (ctx.outputs && ctx.numOutputs > 0) ? ctx.outputs[0] : nullptr;
+                  float* outR = (ctx.outputs && ctx.numOutputs > 1 && ctx.outputs[1]) ? ctx.outputs[1] : nullptr;
 
                   const float baseCut = 20.0f * std::pow(1000.0f, params_[0]);
                   const float res = params_[1];
@@ -163,18 +140,16 @@ jobs:
               float sR1_ = 0.0f;
               float sR2_ = 0.0f;
           };
-
-          MPC_REGISTER_PLUGIN(TwoPoleEnvFilterPlugin)
           EOF
 
       - name: Build plugin with tools/build.py
         working-directory: mpc-plugin-builder-sdk
         run: |
-          python3 tools/build.py "plugins/${{ env.PLUGIN_NAME }}"
-          find "${{ env.NEW_PLUGIN_DIR }}/build" -maxdepth 4
+          python3 tools/build.py "plugins/Two Pole Env Filter"
+          find "plugins/Two Pole Env Filter/build" -maxdepth 4
 
       - name: Upload built artifact
         uses: actions/upload-artifact@v4
         with:
           name: TwoPoleEnvFilter-SDK-Build
-          path: ${{ env.NEW_PLUGIN_DIR }}/build/
+          path: mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/
