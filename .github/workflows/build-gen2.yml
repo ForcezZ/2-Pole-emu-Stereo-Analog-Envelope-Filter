@@ -20,6 +20,12 @@ jobs:
       - name: Install ARM32 Cross-Compiler & Toolchains
         run: |
           sudo dpkg --add-architecture armhf
+          sudo find /etc/apt/ -type f -name "*.list" -exec sudo sed -i -E 's/^deb ([^\[])/deb [arch=amd64] \1/g' {} +
+          cat <<'EOF' | sudo tee /etc/apt/sources.list.d/armhf-ports.list
+          deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports jammy main restricted universe multiverse
+          deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports jammy-updates main restricted universe multiverse
+          deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports jammy-security main restricted universe multiverse
+          EOF
           sudo apt-get update
           sudo apt-get install -y \
             gcc-arm-linux-gnueabihf \
@@ -36,13 +42,7 @@ jobs:
             libxcomposite-dev \
             libgl1-mesa-dev \
             libasound2-dev:armhf \
-            libfreetype6-dev:armhf \
-            libx11-dev:armhf \
-            libxrandr-dev:armhf \
-            libxinerama-dev:armhf \
-            libxcursor-dev:armhf \
-            libxcomposite-dev:armhf \
-            libgl1-mesa-dev:armhf
+            libfreetype6-dev:armhf
 
       - name: Configure CMake for Gen 2 (Optimized ARMv7-A / NEON)
         env:
@@ -52,10 +52,13 @@ jobs:
           cmake -B build-gen2 -G Ninja \
             -DCMAKE_SYSTEM_NAME=Linux \
             -DCMAKE_SYSTEM_PROCESSOR=arm \
+            -DCMAKE_LIBRARY_ARCHITECTURE=arm-linux-gnueabihf \
             -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
             -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
             -DCMAKE_C_FLAGS="-march=armv7-a -mtune=cortex-a17 -mfloat-abi=hard -mfpu=neon-vfpv4 -O3 -ffast-math -fPIC" \
             -DCMAKE_CXX_FLAGS="-march=armv7-a -mtune=cortex-a17 -mfloat-abi=hard -mfpu=neon-vfpv4 -O3 -ffast-math -fPIC" \
+            -DCMAKE_EXE_LINKER_FLAGS="-L/usr/lib/arm-linux-gnueabihf -Wl,-rpath-link,/usr/lib/arm-linux-gnueabihf" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-L/usr/lib/arm-linux-gnueabihf -Wl,-rpath-link,/usr/lib/arm-linux-gnueabihf" \
             -DCMAKE_BUILD_TYPE=Release
 
       - name: Build 2 Pole emu Stereo Analog Envelope Filter
