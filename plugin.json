@@ -10,14 +10,14 @@
   "category": "Effect",
   "shortName": "Two Pole Env",
   "knobs": [
-    { "parameter": 0, "label": "Cutoff" },
-    { "parameter": 1, "label": "Res" },
-    { "parameter": 2, "label": "EnvDepth" }
+    { "parameter": 3, "label": "Cutoff" },
+    { "parameter": 4, "label": "Res" },
+    { "parameter": 5, "label": "EnvMod" }
   ],
   "shiftKnobs": [],
   "file32": "VST/two-pole-env-filter-arm32.so",
   "file64": "VST/two-pole-env-filter-arm64.so",
-  "description": "Two Pole Env Filter: stereo two-pole resonant envelope filter for Akai Force and MPC.",
+  "description": "Two Pole Env Filter: stereo two-pole analog filter and envelope/LFO/acid modulator for Akai Force and MPC.",
   "author": "ForcezZ",
   "url": "",
   "license": "MIT"
