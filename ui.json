@@ -1,1 +1,52 @@
-
+{
+  "kit": "amber",
+  "qlinkGroups": "rows",
+  "style": {
+    "background": "ff1e1d1e"
+  },
+  "pages": [
+    {
+      "name": "FILTER",
+      "controls": [
+        { "param": "Cutoff", "widget": "knob" },
+        { "param": "Resonance", "widget": "knob" },
+        { "param": "Mode", "widget": "switch" },
+        { "param": "Env Mod", "widget": "knob", "polarity": "bipolar" },
+        { "param": "Drive", "widget": "knob" },
+        { "param": "Rectify", "widget": "switch" },
+        "empty",
+        "empty"
+      ]
+    },
+    {
+      "name": "ENV&MOD",
+      "controls": [
+        { "param": "Attack", "widget": "knob" },
+        { "param": "Decay", "widget": "knob" },
+        { "param": "Threshold", "widget": "knob" },
+        { "param": "Hold Time", "widget": "knob" },
+        { "param": "Source", "widget": "switch" },
+        { "param": "Trigger", "widget": "switch" },
+        { "param": "Ring Mod", "widget": "knob" },
+        { "param": "FM Mod", "widget": "knob" }
+      ]
+    },
+    {
+      "name": "LFO&IO",
+      "controls": [
+        { "param": "LFO Sync", "widget": "switch" },
+        { "param": "Depth", "widget": "knob" },
+        { "param": "Speed", "widget": "knob", "visibleWhen": { "param": "LFO Sync", "choice": "Off" } },
+        { "param": "Range", "widget": "switch", "visibleWhen": { "param": "LFO Sync", "choice": "Off" } },
+        { "param": "Sync Div", "widget": "knob", "overlay": "menu", "visibleWhen": { "param": "LFO Sync", "choice": "On" } },
+        { "param": "Sync Mode", "widget": "knob", "overlay": "menu", "visibleWhen": { "param": "LFO Sync", "choice": "On" } },
+        "empty",
+        "empty",
+        { "param": "Gain", "widget": "fader" },
+        { "param": "Output", "widget": "fader" },
+        "empty",
+        "empty"
+      ]
+    }
+  ]
+}
