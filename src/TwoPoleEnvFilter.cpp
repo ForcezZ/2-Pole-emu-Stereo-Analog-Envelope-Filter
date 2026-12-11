@@ -1,157 +1,201 @@
 #include "mpc_plugin.h"
-#include <cmath>
 #include <algorithm>
+#include <cmath>
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
+namespace {
 
-// ACTIE 1: Controleer in framework/mpc_plugin.h hoe ProcessContext heet en welke velden/methoden het heeft
-// (bijv. sampleRate, numSamples, inputs, outputs, getParam(index) of params[index]).
-// ACTIE 2: Pas in process(ProcessContext& ctx) hieronder de veldnamen van ctx aan op jouw mpc_plugin.h.
-// ACTIE 3: Plaats dit bestand op src/TwoPoleEnvFilter.cpp in je repo, push naar GitHub en controleer params.json.
+enum ParamIndex
+{
+    kCutoff = 0,
+    kResonance,
+    kEnvDepth,
+    kAttack,
+    kRelease,
+    kSensitivity,
+    kDrive,
+    kMix,
+    kGain,
+    kNumParams
+};
 
-class TwoPoleEnvFilter : public mpc::Plugin {
+constexpr int   kMaxChannels = 2;
+constexpr float kPi          = 3.14159265358979f;
+
+struct Smoother
+{
+    float value = 0.0f;
+    float rate  = 0.005f;
+
+    void snap(float v) { value = v; }
+    float next(float target)
+    {
+        value += rate * (target - value);
+        return value;
+    }
+};
+
+struct TwoPoleState
+{
+    float v0 = 0.0f;
+    float v1 = 0.0f;
+
+    void reset()
+    {
+        v0 = 0.0f;
+        v1 = 0.0f;
+    }
+};
+
+} // namespace
+
+class TwoPoleEnvFilter : public mpc::Plugin
+{
 public:
-    TwoPoleEnvFilter(const mpc::PluginInfo& info) : mpc::Plugin(info) {
-        cutoffParam = 1000.0f;
-        resParam = 0.5f;
-        envDepthParam = 0.5f;
-        attackParam = 15.0f;
-        releaseParam = 200.0f;
-        sensParam = 0.5f;
-        driveParam = 0.0f;
-        mixParam = 100.0f;
-        gainParam = 0.0f;
-
-        sRate = 44100.0f;
-        envState = 0.0f;
-        for (int i = 0; i < 2; ++i) {
-            v0[i] = 0.0f;
-            v1[i] = 0.0f;
-        }
+    TwoPoleEnvFilter() : mpc::Plugin(makeInfo())
+    {
+        reset();
     }
 
-    void prepareToPlay(double sampleRate, int /*maxBlockSize*/) {
-        sRate = static_cast<float>(sampleRate);
-        if (sRate <= 0.0f) sRate = 44100.0f;
-
-        envState = 0.0f;
-        for (int i = 0; i < 2; ++i) {
-            v0[i] = 0.0f;
-            v1[i] = 0.0f;
-        }
+    void prepare(double sampleRate, int maxBlockSize) override
+    {
+        (void)maxBlockSize;
+        sampleRate_ = (sampleRate > 0.0) ? static_cast<float>(sampleRate) : 44100.0f;
+        reset();
     }
 
-    void setParameter(int index, float value) {
-        switch (index) {
-            case 0: cutoffParam = value; break;
-            case 1: resParam = value; break;
-            case 2: envDepthParam = value; break;
-            case 3: attackParam = value; break;
-            case 4: releaseParam = value; break;
-            case 5: sensParam = value; break;
-            case 6: driveParam = value; break;
-            case 7: mixParam = value; break;
-            case 8: gainParam = value; break;
+    void reset() override
+    {
+        envState_ = 0.0f;
+        for (int ch = 0; ch < kMaxChannels; ++ch)
+        {
+            filters_[ch].reset();
         }
+        cutoffSmooth_.snap(get(kCutoff));
+        resSmooth_.snap(get(kResonance));
+        envDepthSmooth_.snap(get(kEnvDepth));
+        sensSmooth_.snap(get(kSensitivity));
+        driveSmooth_.snap(dbToGain(get(kDrive)));
+        mixSmooth_.snap(mpc::clamp(get(kMix) * 0.01f, 0.0f, 1.0f));
+        gainSmooth_.snap(dbToGain(get(kGain)));
     }
 
-    float getParameter(int index) const {
-        switch (index) {
-            case 0: return cutoffParam;
-            case 1: return resParam;
-            case 2: return envDepthParam;
-            case 3: return attackParam;
-            case 4: return releaseParam;
-            case 5: return sensParam;
-            case 6: return driveParam;
-            case 7: return mixParam;
-            case 8: return gainParam;
-            default: return 0.0f;
+    void process(mpc::ProcessContext& ctx) override
+    {
+        const int numFrames = ctx.numFrames;
+        const int numOutputs = mpc::clamp(ctx.numOutputs, 0, kMaxChannels);
+        if (numFrames <= 0 || numOutputs <= 0 || ctx.outputs == nullptr)
+        {
+            return;
         }
-    }
 
-    void process(mpc::ProcessContext& ctx) override {
-        // Pas deze 4 regels aan op de exacte leden van ProcessContext in framework/mpc_plugin.h:
-        const int numSamples = ctx.numSamples;
-        const int numChannels = ctx.numChannels;
-        const float* const* inputs = ctx.inputs;
-        float* const* outputs = ctx.outputs;
+        const float sr = (ctx.sampleRate > 0.0) ? static_cast<float>(ctx.sampleRate) : sampleRate_;
+        sampleRate_ = sr;
 
-        if (numSamples <= 0) return;
+        const float targetCutoff   = mpc::clamp(get(kCutoff), 20.0f, 20000.0f);
+        const float targetRes      = mpc::clamp(get(kResonance), 0.0f, 1.0f);
+        const float targetEnvDepth = mpc::clamp(get(kEnvDepth), 0.0f, 1.0f);
+        const float attackMs       = mpc::clamp(get(kAttack), 0.1f, 500.0f);
+        const float releaseMs      = mpc::clamp(get(kRelease), 1.0f, 2000.0f);
+        const float targetSens     = mpc::clamp(get(kSensitivity), 0.0f, 1.0f);
+        const float targetDrive    = dbToGain(mpc::clamp(get(kDrive), -24.0f, 24.0f));
+        const float targetMix      = mpc::clamp(get(kMix) * 0.01f, 0.0f, 1.0f);
+        const float targetGain     = dbToGain(mpc::clamp(get(kGain), -24.0f, 24.0f));
 
-        float attackSamples = (attackParam * 0.001f) * sRate;
-        float releaseSamples = (releaseParam * 0.001f) * sRate;
-        float ga = (attackSamples > 1.0f) ? std::exp(-1.0f / attackSamples) : 0.0f;
-        float gr = (releaseSamples > 1.0f) ? std::exp(-1.0f / releaseSamples) : 0.0f;
+        const float attackSamples  = std::max(1.0f, (attackMs * 0.001f) * sr);
+        const float releaseSamples = std::max(1.0f, (releaseMs * 0.001f) * sr);
+        const float ga = std::exp(-1.0f / attackSamples);
+        const float gr = std::exp(-1.0f / releaseSamples);
 
-        float driveGain = std::pow(10.0f, driveParam / 20.0f);
-        float outputGain = std::pow(10.0f, gainParam / 20.0f);
-        float mixDry = (100.0f - mixParam) * 0.01f;
-        float mixWet = mixParam * 0.01f;
-
-        int channelsToProcess = std::min(numChannels, 2);
-
-        for (int s = 0; s < numSamples; ++s) {
-            float inL = (inputs && inputs[0]) ? inputs[0][s] : 0.0f;
-            float inR = (channelsToProcess > 1 && inputs && inputs[1]) ? inputs[1][s] : inL;
-
-            float drivenL = inL * driveGain;
-            float drivenR = inR * driveGain;
-
-            float inputAbs = 0.5f * (std::abs(drivenL) + std::abs(drivenR));
-            float detector = inputAbs * (sensParam * 2.0f);
-
-            if (detector > envState) {
-                envState = ga * envState + (1.0f - ga) * detector;
-            } else {
-                envState = gr * envState + (1.0f - gr) * detector;
+        for (int i = 0; i < numFrames; ++i)
+        {
+            if (ctx.outputs[0] == nullptr || (numOutputs > 1 && ctx.outputs[1] == nullptr))
+            {
+                continue;
             }
-            envState = std::clamp(envState, 0.0f, 1.0f);
 
-            float modAmount = envState * envDepthParam * 4.0f;
-            float targetCutoff = cutoffParam * std::pow(2.0f, modAmount);
-            targetCutoff = std::clamp(targetCutoff, 20.0f, std::min(20000.0f, sRate * 0.48f));
+            const float cutoff   = cutoffSmooth_.next(targetCutoff);
+            const float res      = resSmooth_.next(targetRes);
+            const float envDepth = envDepthSmooth_.next(targetEnvDepth);
+            const float sens     = sensSmooth_.next(targetSens);
+            const float drive    = driveSmooth_.next(targetDrive);
+            const float mix      = mixSmooth_.next(targetMix);
+            const float gain     = gainSmooth_.next(targetGain);
 
-            float f = 2.0f * std::sin(static_cast<float>(M_PI) * targetCutoff / sRate);
-            f = std::clamp(f, 0.0f, 1.0f);
-            float q = 2.0f - (resParam * 1.95f);
+            const float inL = (ctx.inputs != nullptr && ctx.numInputs > 0 && ctx.inputs[0] != nullptr)
+                                  ? ctx.inputs[0][i] : 0.0f;
+            const float inR = (ctx.inputs != nullptr && ctx.numInputs > 1 && ctx.inputs[1] != nullptr)
+                                  ? ctx.inputs[1][i] : inL;
 
-            float hpL = drivenL - v0[0] * q - v1[0];
-            v0[0] += f * hpL;
-            v1[0] += f * v0[0];
-            float filteredL = v1[0];
+            const float drivenL = inL * drive;
+            const float drivenR = inR * drive;
 
-            float hpR = drivenR - v0[1] * q - v1[1];
-            v0[1] += f * hpR;
-            v1[1] += f * v0[1];
-            float filteredR = v1[1];
+            const float detector = mpc::clamp(0.5f * (std::fabs(drivenL) + std::fabs(drivenR)) * (sens * 2.0f), 0.0f, 1.0f);
+            if (detector > envState_)
+            {
+                envState_ = ga * envState_ + (1.0f - ga) * detector;
+            }
+            else
+            {
+                envState_ = gr * envState_ + (1.0f - gr) * detector;
+            }
 
-            float outL = (mixDry * inL + mixWet * filteredL) * outputGain;
-            float outR = (mixDry * inR + mixWet * filteredR) * outputGain;
+            const float modCutoff = mpc::clamp(
+                cutoff * std::pow(2.0f, envState_ * envDepth * 4.0f),
+                20.0f,
+                std::min(20000.0f, sr * 0.45f));
 
-            if (outputs && outputs[0]) outputs[0][s] = outL;
-            if (channelsToProcess > 1 && outputs && outputs[1]) outputs[1][s] = outR;
+            const float f = mpc::clamp(2.0f * std::sin(kPi * modCutoff / sr), 0.0f, 1.0f);
+            const float q = 2.0f - (res * 1.95f);
+
+            // Lees beide ingangen vooraf in voordat we in-place naar ctx.outputs schrijven
+            const float hpL = drivenL - filters_[0].v0 * q - filters_[0].v1;
+            filters_[0].v0 += f * hpL;
+            filters_[0].v1 += f * filters_[0].v0;
+            const float wetL = filters_[0].v1;
+
+            ctx.outputs[0][i] = (inL + (wetL - inL) * mix) * gain;
+
+            if (numOutputs > 1)
+            {
+                const float hpR = drivenR - filters_[1].v0 * q - filters_[1].v1;
+                filters_[1].v0 += f * hpR;
+                filters_[1].v1 += f * filters_[1].v0;
+                const float wetR = filters_[1].v1;
+
+                ctx.outputs[1][i] = (inR + (wetR - inR) * mix) * gain;
+            }
         }
     }
 
 private:
-    float sRate;
-    float envState;
+    static mpc::PluginInfo makeInfo()
+    {
+        mpc::PluginInfo info;
+        info.name         = "Two Pole Env Filter";
+        info.vendor       = "ForcezZ";
+        info.uniqueId     = MPC_FOURCC(kUid[0], kUid[1], kUid[2], kUid[3]);
+        info.version      = 1000;
+        info.isInstrument = false;
+        info.numInputs    = 2;
+        info.numOutputs   = 2;
+        info.tailSamples  = 1;
+        return info;
+    }
 
-    float cutoffParam;
-    float resParam;
-    float envDepthParam;
-    float attackParam;
-    float releaseParam;
-    float sensParam;
-    float driveParam;
-    float mixParam;
-    float gainParam;
+    static constexpr char kUid[5] = "FJBw";
 
-    float v0[2];
-    float v1[2];
+    static float dbToGain(float dB) { return std::pow(10.0f, dB / 20.0f); }
+
+    TwoPoleState filters_[kMaxChannels];
+    Smoother     cutoffSmooth_;
+    Smoother     resSmooth_;
+    Smoother     envDepthSmooth_;
+    Smoother     sensSmooth_;
+    Smoother     driveSmooth_;
+    Smoother     mixSmooth_;
+    Smoother     gainSmooth_;
+    float        envState_   = 0.0f;
+    float        sampleRate_ = 44100.0f;
 };
 
 MPC_PLUGIN_ENTRY(TwoPoleEnvFilter)
