@@ -2,11 +2,12 @@
   "kit": "amber",
   "qlinkGroups": "rows",
   "style": {
-    "background": "ff1e1d1e"
+    "background": "faceplate.png"
   },
   "pages": [
     {
-      "name": "FILTER",
+      "name": "ALL 1/3 FILTER",
+      "background": "faceplate.png",
       "controls": [
         { "param": "Cutoff", "widget": "knob" },
         { "param": "Resonance", "widget": "knob" },
@@ -14,12 +15,12 @@
         { "param": "Env Mod", "widget": "knob", "polarity": "bipolar" },
         { "param": "Drive", "widget": "knob" },
         { "param": "Rectify", "widget": "switch" },
-        "empty",
-        "empty"
+        { "param": "Gain", "widget": "fader" }
       ]
     },
     {
-      "name": "ENV&MOD",
+      "name": "ALL 2/3 ENV&MOD",
+      "background": "faceplate.png",
       "controls": [
         { "param": "Attack", "widget": "knob" },
         { "param": "Decay", "widget": "knob" },
@@ -32,21 +33,15 @@
       ]
     },
     {
-      "name": "LFO&IO",
+      "name": "ALL 3/3 LFO&IO",
+      "background": "faceplate.png",
       "controls": [
         { "param": "LFO Sync", "widget": "switch" },
         { "param": "Depth", "widget": "knob" },
-        { "param": "Speed", "widget": "knob", "visibleWhen": { "param": "LFO Sync", "choice": "Off" } },
-        { "param": "Range", "widget": "switch", "visibleWhen": { "param": "LFO Sync", "choice": "Off" } },
-        { "param": "Sync Div", "widget": "knob", "overlay": "menu", "visibleWhen": { "param": "LFO Sync", "choice": "On" } },
-        { "param": "Sync Mode", "widget": "knob", "overlay": "menu", "visibleWhen": { "param": "LFO Sync", "choice": "On" } },
-        "empty",
-        "empty",
-        { "param": "Gain", "widget": "fader" },
-        { "param": "Output", "widget": "fader" },
+        { "param": "Speed", "widget": "knob" },
+        { "param": "Range", "widget": "switch" },
+        { "param": "Sync Div", "widget": "knob" },
+        { "param": "Sync Mode", "widget": "knob" },
+        { "param": "Output", "widget": "fader", "polarity": "bipolar" },
         { "param": "In VU", "widget": "knob" },
-        { "param": "Out VU", "widget": "knob" }
-      ]
-    }
-  ]
-}
+        { "param": "Out VU", "widget":
