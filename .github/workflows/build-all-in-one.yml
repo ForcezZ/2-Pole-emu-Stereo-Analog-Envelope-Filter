@@ -27,14 +27,14 @@ jobs:
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "ForcezZ" --kind effect
-          echo "=== Generated TwoPoleEnvFilter.cpp ==="
-          cat "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
+          echo "=== Tail of Generated TwoPoleEnvFilter.cpp ==="
+          tail -n +95 "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
           echo "=== struct ProcessContext in framework/mpc_plugin.h ==="
           python3 - <<'PY'
           from pathlib import Path
           h = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
           idx = h.find("struct ProcessContext")
-          print(h[idx:idx + 2000] if idx != -1 else "NOT FOUND")
+          print(h[idx:idx + 2200] if idx != -1 else "NOT FOUND")
           PY
 
       - name: Copy custom source and plugin.json from repo
