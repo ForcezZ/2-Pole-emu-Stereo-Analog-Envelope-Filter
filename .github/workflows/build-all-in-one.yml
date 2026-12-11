@@ -38,7 +38,13 @@ jobs:
               print(h[idx:idx + 1500])
           PY
 
-      - name: Build scaffold first to verify SDK baseline
+      - name: Copy custom source and plugin.json from repo
+        working-directory: mpc-plugin-builder-sdk
+        run: |
+          cp "../repo/src/TwoPoleEnvFilter.cpp" "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
+          cp "../repo/plugin.json" "plugins/Two Pole Env Filter/plugin.json"
+
+      - name: Build plugin with tools/build.py
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/build.py "plugins/Two Pole Env Filter"
