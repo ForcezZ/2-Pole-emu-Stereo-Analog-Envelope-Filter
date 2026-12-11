@@ -44,8 +44,8 @@
         "empty",
         { "param": "Gain", "widget": "fader" },
         { "param": "Output", "widget": "fader" },
-        "empty",
-        "empty"
+        { "param": "In VU", "widget": "knob" },
+        { "param": "Out VU", "widget": "knob" }
       ]
     }
   ]
