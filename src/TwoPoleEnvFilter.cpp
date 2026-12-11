@@ -70,7 +70,6 @@ struct VuMeter
     float next(float samplePeak, float sampleRate)
     {
         const float sr = std::max(1.0f, sampleRate);
-        // Classic VU ballistics (~300 ms integration/fall time)
         const float attackCoeff = std::exp(-1.0f / std::max(1.0f, 0.015f * sr));
         const float decayCoeff  = std::exp(-1.0f / std::max(1.0f, 0.300f * sr));
         const float coeff       = (samplePeak > level) ? attackCoeff : decayCoeff;
