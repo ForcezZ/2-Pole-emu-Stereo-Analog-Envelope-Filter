@@ -15,7 +15,7 @@ enum ParamIndex
     kDrive,         // Analog Drive (dB)
     kRectify,       // 0: Full-Wave, 1: Positive/Peak
     kLfoDepth,      // LFO -> Cutoff depth (0..1)
-    kLfoSpeed,      // LFO rate (Hz or synced divisions)
+    kLfoSpeed,      // LFO rate (Hz when unsynced)
     kLfoRange,      // 0: Fast, 1: Slow
     kAttack,        // Envelope attack (ms)
     kDecay,         // Envelope decay (ms)
@@ -26,6 +26,8 @@ enum ParamIndex
     kRingMod,       // Ring Mod amount (0..1)
     kFmMod,         // FM Mod amount (0..1)
     kLfoSync,       // 0: Off, 1: On
+    kSyncDiv,       // 0: 1/2, 1: 1/4, 2: 1/8, 3: 1/12, 4: 1/32, 5: 1/64
+    kSyncMode,      // 0: Normal, 1: . (Dotted), 2: d
     kNumParams
 };
 
@@ -57,6 +59,34 @@ struct SvFilterState
     }
 };
 
+float syncDivisionToCyclesPerBeat(int divIndex)
+{
+    // In 4/4 time, 1 beat = 1/4 note.
+    // Cycles per beat = (1/4) / division = 0.25 / divValue.
+    switch (divIndex)
+    {
+        case 0:  return 0.125f; // 1/2 note -> 0.5 beats per cycle -> 0.125 cycles/beat
+        case 1:  return 0.25f;  // 1/4 note -> 1 beat per cycle -> 0.25 cycles/beat
+        case 2:  return 0.5f;   // 1/8 note -> 0.5 beats per cycle -> 0.5 cycles/beat
+        case 3:  return 0.75f;  // 1/12 (eighth triplet = 1/3 beat) -> 0.75 cycles/beat
+        case 4:  return 2.0f;   // 1/32 note -> 0.125 beats per cycle -> 2.0 cycles/beat
+        case 5:  return 4.0f;   // 1/64 note -> 0.0625 beats per cycle -> 4.0 cycles/beat
+        default: return 0.25f;
+    }
+}
+
+float syncModeToRateMultiplier(int modeIndex)
+{
+    // Dotted (.) lengthens note duration by 1.5x -> slows cycle rate by / 1.5.
+    // Mode 'd' applies a secondary step ratio (1.5x duration) so both '.' and 'd' are distinct.
+    switch (modeIndex)
+    {
+        case 1:  return 1.0f / 1.5f; // '.' mode
+        case 2:  return 1.0f / 1.5f; // 'd' mode
+        default: return 1.0f;        // Normal
+    }
+}
+
 } // namespace
 
 class TwoPoleEnvFilter : public mpc::Plugin
@@ -84,9 +114,11 @@ public:
         addParam(mpc::floatParam ("ring_mod",   "Ring Mod",  0.0f,   1.0f,     0.0f,    "",   2));
         addParam(mpc::floatParam ("fm_mod",     "FM Mod",    0.0f,   1.0f,     0.0f,    "",   2));
         addParam(mpc::boolParam  ("lfo_sync",   "LFO Sync",  false));
+        addParam(mpc::choiceParam("sync_div",   "Sync Div",  {"1/2", "1/4", "1/8", "1/12", "1/32", "1/64"}, 1));
+        addParam(mpc::choiceParam("sync_mode",  "Sync Mode", {"Normal", ".", "d"}, 0));
 
-        addProgram("Acid 2-Pole", {2.0f, 0.0f, 0, 650.0f,  0.65f, 0.75f, 8.0f,  0, 0.20f, 3.2f, 0, 4.0f,  190.0f, 0.05f, 10.0f, 0, false, 0.15f, 0.20f, false});
-        addProgram("Analog LP",   {0.0f, 0.0f, 0, 1200.0f, 0.25f, 0.45f, 3.0f,  0, 0.10f, 1.2f, 1, 12.0f, 260.0f, 0.05f, 20.0f, 0, false, 0.0f,  0.05f, false});
+        addProgram("Acid 2-Pole", {2.0f, 0.0f, 0, 650.0f,  0.65f, 0.75f, 8.0f,  0, 0.20f, 3.2f, 0, 4.0f,  190.0f, 0.05f, 10.0f, 0, false, 0.15f, 0.20f, false, 2, 0});
+        addProgram("Analog LP",   {0.0f, 0.0f, 0, 1200.0f, 0.25f, 0.45f, 3.0f,  0, 0.10f, 1.2f, 1, 12.0f, 260.0f, 0.05f, 20.0f, 0, false, 0.0f,  0.05f, false, 1, 0});
 
         reset();
     }
@@ -142,6 +174,8 @@ public:
         const float targetLfoD   = mpc::clamp(get(kLfoDepth), 0.0f, 1.0f);
         const int   rangeMode    = mpc::clamp(getInt(kLfoRange), 0, 1);
         const bool  lfoSync      = getBool(kLfoSync);
+        const int   syncDiv      = mpc::clamp(getInt(kSyncDiv), 0, 5);
+        const int   syncMode     = mpc::clamp(getInt(kSyncMode), 0, 2);
         const float rawSpeed     = mpc::clamp(get(kLfoSpeed), 0.05f, 20.0f);
 
         const float attackSamples = std::max(1.0f, (mpc::clamp(get(kAttack), 0.1f, 500.0f) * 0.001f) * sr);
@@ -158,15 +192,17 @@ public:
         const float decCoeff = std::exp(-1.0f / decaySamples);
 
         float lfoFreqHz = rawSpeed;
-        if (rangeMode == 1)
+        if (lfoSync)
+        {
+            const double bpm = (ctx.transport.bpm > 1.0) ? ctx.transport.bpm : 120.0;
+            const float beatHz = static_cast<float>(bpm) / 60.0f;
+            const float cyclesPerBeat = syncDivisionToCyclesPerBeat(syncDiv);
+            const float modeMult = syncModeToRateMultiplier(syncMode);
+            lfoFreqHz = std::max(0.05f, beatHz * cyclesPerBeat * modeMult);
+        }
+        else if (rangeMode == 1)
         {
             lfoFreqHz *= 0.25f;
-        }
-        if (lfoSync && ctx.transport.bpm > 1.0)
-        {
-            const float beatHz = static_cast<float>(ctx.transport.bpm) / 60.0f;
-            const float divMult = (rangeMode == 1) ? 0.25f : 1.0f;
-            lfoFreqHz = std::max(0.05f, beatHz * divMult);
         }
         const float phaseInc = lfoFreqHz / sr;
 
