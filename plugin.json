@@ -1,6 +1,6 @@
 {
   "name": "Two Pole Env Filter",
-  "manufacturer": "CustomARM",
+  "manufacturer": "ForcezZ",
   "version": "1.0.0",
   "format": "vst2",
   "kind": "effect",
@@ -24,7 +24,7 @@
   "file32": "VST/two-pole-env-filter-arm32.so",
   "file64": "VST/two-pole-env-filter-arm64.so",
   "description": "Two Pole Env Filter: stereo two-pole resonant envelope filter for Akai Force and MPC.",
-  "author": "CustomARM",
+  "author": "ForcezZ",
   "url": "",
   "license": "MIT"
 }
