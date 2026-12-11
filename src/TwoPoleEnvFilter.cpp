@@ -216,4 +216,208 @@ public:
         const float targetRes    = mpc::clamp(get(kResonance), 0.0f, 1.0f);
         const float targetEnvMod = mpc::clamp(get(kEnvMod), -1.0f, 1.0f);
         const float targetDrive  = dbToGain(mpc::clamp(get(kDrive), 0.0f, 24.0f));
-        const int   rectMode     =
+        const int   rectMode     = mpc::clamp(getInt(kRectify), 0, 1);
+        const float targetLfoD   = mpc::clamp(get(kLfoDepth), 0.0f, 1.0f);
+        const int   rangeMode    = mpc::clamp(getInt(kLfoRange), 0, 1);
+        const bool  lfoSync      = getBool(kLfoSync);
+        const int   syncDiv      = mpc::clamp(getInt(kSyncDiv), 0, 19);
+        const int   syncMode     = mpc::clamp(getInt(kSyncMode), 0, 3);
+        const float rawSpeed     = mpc::clamp(get(kLfoSpeed), 0.05f, 20.0f);
+
+        const float attackSamples = std::max(1.0f, (mpc::clamp(get(kAttack), 0.1f, 500.0f) * 0.001f) * sr);
+        const float decaySamples  = std::max(1.0f, (mpc::clamp(get(kDecay), 5.0f, 2500.0f) * 0.001f) * sr);
+        const float threshold     = mpc::clamp(get(kThreshold), 0.0f, 1.0f);
+        const float holdSamples   = (mpc::clamp(get(kHoldTime), 0.0f, 500.0f) * 0.001f) * sr;
+        const int   sourceMode    = mpc::clamp(getInt(kEnvSource), 0, 2);
+        const bool  triggerActive = getBool(kTrigger);
+
+        const float targetRing    = mpc::clamp(get(kRingMod), 0.0f, 1.0f);
+        const float targetFm      = mpc::clamp(get(kFmMod), 0.0f, 1.0f);
+
+        const float atkCoeff = std::exp(-1.0f / attackSamples);
+        const float decCoeff = std::exp(-1.0f / decaySamples);
+
+        float lfoFreqHz = rawSpeed;
+        if (lfoSync)
+        {
+            const double bpm = (ctx.transport.bpm > 1.0) ? ctx.transport.bpm : 120.0;
+            const float beatHz = static_cast<float>(bpm) / 60.0f;
+            const float cyclesPerBeat = syncDivisionToCyclesPerBeat(syncDiv);
+            const float modeMult = syncModeToRateMultiplier(syncMode);
+            lfoFreqHz = std::max(0.05f, beatHz * cyclesPerBeat * modeMult);
+        }
+        else if (rangeMode == 1)
+        {
+            lfoFreqHz *= 0.25f;
+        }
+        const float phaseInc = lfoFreqHz / sr;
+
+        const float targetDamp = std::max(0.04f, 1.85f * (1.0f - 0.93f * targetRes));
+
+        float blockPeakIn  = 0.0f;
+        float blockPeakOut = 0.0f;
+
+        for (int i = 0; i < numFrames; ++i)
+        {
+            if (ctx.outputs[0] == nullptr || (numOutputs > 1 && ctx.outputs[1] == nullptr))
+            {
+                continue;
+            }
+
+            const float gain     = gainSmooth_.next(targetGain);
+            const float outGain  = outSmooth_.next(targetOut);
+            const float baseCut  = cutoffSmooth_.next(targetCutoff);
+            const float damp     = resSmooth_.next(targetDamp);
+            const float envMod   = envModSmooth_.next(targetEnvMod);
+            const float drive    = driveSmooth_.next(targetDrive);
+            const float lfoDepth = lfoDepthSmooth_.next(targetLfoD);
+            const float ringAmt  = ringSmooth_.next(targetRing);
+            const float fmAmt    = fmSmooth_.next(targetFm);
+
+            const float rawL = (ctx.inputs != nullptr && ctx.numInputs > 0 && ctx.inputs[0] != nullptr)
+                                   ? ctx.inputs[0][i] : 0.0f;
+            const float rawR = (ctx.inputs != nullptr && ctx.numInputs > 1 && ctx.inputs[1] != nullptr)
+                                   ? ctx.inputs[1][i] : rawL;
+
+            blockPeakIn = std::max(blockPeakIn, std::max(std::fabs(rawL), std::fabs(rawR)));
+
+            const float inL = std::tanh(rawL * gain * drive);
+            const float inR = std::tanh(rawR * gain * drive);
+
+            const float lfoVal = std::sin(kTwoPi * lfoPhase_);
+            lfoPhase_ += phaseInc;
+            if (lfoPhase_ >= 1.0f)
+            {
+                lfoPhase_ -= std::floor(lfoPhase_);
+            }
+
+            const float detIn = (rectMode == 1)
+                                    ? std::max(0.0f, std::max(inL, inR))
+                                    : 0.5f * (std::fabs(inL) + std::fabs(inR));
+
+            float envSourceVal = detIn;
+            if (sourceMode == 1)
+            {
+                envSourceVal = 0.5f * (lfoVal + 1.0f);
+            }
+            else if (sourceMode == 2)
+            {
+                envSourceVal = mpc::clamp(0.5f * detIn + 0.5f * (0.5f * (lfoVal + 1.0f)), 0.0f, 1.0f);
+            }
+
+            if (triggerActive && !prevTrigger_)
+            {
+                envLevel_  = std::max(envLevel_, 0.95f);
+                holdTimer_ = holdSamples;
+            }
+            prevTrigger_ = triggerActive;
+
+            const float gated = (envSourceVal > threshold) ? (envSourceVal - threshold) / std::max(0.001f, 1.0f - threshold) : 0.0f;
+            if (gated > envLevel_)
+            {
+                envLevel_  = atkCoeff * envLevel_ + (1.0f - atkCoeff) * gated;
+                holdTimer_ = holdSamples;
+            }
+            else if (holdTimer_ > 0.0f)
+            {
+                holdTimer_ -= 1.0f;
+            }
+            else
+            {
+                envLevel_ = decCoeff * envLevel_ + (1.0f - decCoeff) * gated;
+            }
+
+            const float envOctaves = envLevel_ * envMod * 4.0f;
+            const float lfoOctaves = lfoVal * lfoDepth * 2.5f;
+            const float fmOctaves  = (lfoVal * 0.5f * fmAmt) + (0.5f * (inL + inR) * fmAmt * 1.5f);
+
+            const float modCutoff = mpc::clamp(
+                baseCut * std::pow(2.0f, envOctaves + lfoOctaves + fmOctaves),
+                20.0f,
+                std::min(18000.0f, sr * 0.42f));
+
+            const float f = mpc::clamp(2.0f * std::sin(kTwoPi * modCutoff / (2.0f * sr)), 0.0f, 0.95f);
+
+            SvFilterState& stL = svf_[0];
+            const float hpL = (inL - stL.lp - damp * stL.bp);
+            stL.bp = std::tanh(stL.bp + f * hpL);
+            stL.lp = std::tanh(stL.lp + f * stL.bp);
+            float outL = stL.lp;
+            if (mode == 1) outL = stL.bp;
+            else if (mode == 2) outL = hpL;
+            if (ringAmt > 0.0001f)
+            {
+                outL = outL * (1.0f - ringAmt) + (outL * lfoVal) * ringAmt;
+            }
+            const float finalL = std::tanh(outL * outGain);
+            ctx.outputs[0][i] = finalL;
+            blockPeakOut = std::max(blockPeakOut, std::fabs(finalL));
+
+            if (numOutputs > 1)
+            {
+                SvFilterState& stR = svf_[1];
+                const float hpR = (inR - stR.lp - damp * stR.bp);
+                stR.bp = std::tanh(stR.bp + f * hpR);
+                stR.lp = std::tanh(stR.lp + f * stR.bp);
+                float outR = stR.lp;
+                if (mode == 1) outR = stR.bp;
+                else if (mode == 2) outR = hpR;
+                if (ringAmt > 0.0001f)
+                {
+                    outR = outR * (1.0f - ringAmt) + (outR * lfoVal) * ringAmt;
+                }
+                const float finalR = std::tanh(outR * outGain);
+                ctx.outputs[1][i] = finalR;
+                blockPeakOut = std::max(blockPeakOut, std::fabs(finalR));
+            }
+        }
+
+        const float smoothedIn  = inVu_.next(blockPeakIn, sr);
+        const float smoothedOut = outVu_.next(blockPeakOut, sr);
+        set(kInVu, mpc::clamp(gainToDb(smoothedIn), -60.0f, 6.0f));
+        set(kOutVu, mpc::clamp(gainToDb(smoothedOut), -60.0f, 6.0f));
+    }
+
+private:
+    static mpc::PluginInfo makeInfo()
+    {
+        mpc::PluginInfo info;
+        info.name         = "Two Pole Env Filter";
+        info.vendor       = "ForcezZ";
+        info.uniqueId     = MPC_FOURCC(kUid[0], kUid[1], kUid[2], kUid[3]);
+        info.version      = 1000;
+        info.isInstrument = false;
+        info.numInputs    = 2;
+        info.numOutputs   = 2;
+        info.tailSamples  = 1;
+        return info;
+    }
+
+    static constexpr char kUid[5] = "FJBw";
+
+    static float dbToGain(float dB) { return std::pow(10.0f, dB / 20.0f); }
+    static float gainToDb(float gain)
+    {
+        return (gain > 1.0e-6f) ? (20.0f * std::log10(gain)) : -60.0f;
+    }
+
+    SvFilterState svf_[kMaxChannels];
+    Smoother      gainSmooth_;
+    Smoother      outSmooth_;
+    Smoother      cutoffSmooth_;
+    Smoother      resSmooth_;
+    Smoother      envModSmooth_;
+    Smoother      driveSmooth_;
+    Smoother      lfoDepthSmooth_;
+    Smoother      ringSmooth_;
+    Smoother      fmSmooth_;
+    VuMeter       inVu_;
+    VuMeter       outVu_;
+    float         envLevel_    = 0.0f;
+    float         holdTimer_   = 0.0f;
+    float         lfoPhase_    = 0.0f;
+    bool          prevTrigger_ = false;
+    float         sampleRate_  = 44100.0f;
+};
+
+MPC_PLUGIN_ENTRY(TwoPoleEnvFilter)
