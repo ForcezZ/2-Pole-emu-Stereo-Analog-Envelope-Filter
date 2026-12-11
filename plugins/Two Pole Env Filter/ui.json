@@ -1,0 +1,67 @@
+{
+  "kit": "amber",
+  "qlinkGroups": "rows",
+  "style": {
+    "background": "ff1e1d1e"
+  },
+  "pages": [
+    {
+      "name": "ALL 1/3 FILTER",
+      "background": "faceplate.png",
+      "controls": [
+        { "param": "Cutoff", "widget": "knob" },
+        { "param": "Resonance", "widget": "knob" },
+        { "param": "Mode", "widget": "switch" },
+        { "param": "Env Mod", "widget": "knob", "polarity": "bipolar" },
+        { "param": "Drive", "widget": "knob" },
+        { "param": "Rectify", "widget": "switch" },
+        { "param": "Gain", "widget": "fader" },
+        { "param": "Output", "widget": "fader" },
+        { "param": "Attack", "widget": "knob" },
+        { "param": "Decay", "widget": "knob" },
+        { "param": "Threshold", "widget": "knob" },
+        { "param": "Hold Time", "widget": "knob" },
+        { "param": "Source", "widget": "switch" },
+        { "param": "Trigger", "widget": "switch" },
+        { "param": "Ring Mod", "widget": "knob" },
+        { "param": "FM Mod", "widget": "knob" }
+      ]
+    },
+    {
+      "name": "ALL 2/3 LFO&IO",
+      "background": "faceplate.png",
+      "controls": [
+        { "param": "LFO Sync", "widget": "switch" },
+        { "param": "Depth", "widget": "knob" },
+        { "param": "Speed", "widget": "knob" },
+        { "param": "Range", "widget": "switch" },
+        { "param": "Sync Div", "widget": "knob", "overlay": "menu" },
+        { "param": "Sync Mode", "widget": "knob", "overlay": "menu" },
+        { "param": "In VU", "widget": "knob" },
+        { "param": "Out VU", "widget": "knob" },
+        { "param": "Cutoff", "widget": "knob" },
+        { "param": "Resonance", "widget": "knob" },
+        { "param": "Drive", "widget": "knob" },
+        { "param": "Env Mod", "widget": "knob", "polarity": "bipolar" },
+        { "param": "Gain", "widget": "knob" },
+        { "param": "Output", "widget": "knob" },
+        { "param": "Ring Mod", "widget": "knob" },
+        { "param": "FM Mod", "widget": "knob" }
+      ]
+    },
+    {
+      "name": "VU & SYNC 3/3",
+      "background": "faceplate.png",
+      "controls": [
+        { "param": "In VU", "widget": "fader" },
+        { "param": "Out VU", "widget": "fader" },
+        { "param": "LFO Sync", "widget": "switch" },
+        { "param": "Sync Div", "widget": "knob", "overlay": "menu" },
+        { "param": "Sync Mode", "widget": "knob", "overlay": "menu" },
+        { "param": "Speed", "widget": "knob" },
+        { "param": "Depth", "widget": "knob" },
+        { "param": "Range", "widget": "switch" }
+      ]
+    }
+  ]
+}
