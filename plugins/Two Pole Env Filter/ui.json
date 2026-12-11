@@ -2,7 +2,7 @@
   "kit": "amber",
   "qlinkGroups": "rows",
   "style": {
-    "background": "ff1e1d1e"
+    "background": "faceplate.png"
   },
   "pages": [
     {
