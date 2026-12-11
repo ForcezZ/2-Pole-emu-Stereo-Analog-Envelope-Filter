@@ -23,44 +23,52 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin and inspect addParam / get API
+      - name: Scaffold plugin project
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "ForcezZ" --kind effect
-          echo "=== Lines 55-120 of Generated TwoPoleEnvFilter.cpp ==="
-          sed -n '55,120p' "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
-          echo "=== addParam and get in framework/mpc_plugin.h ==="
-          python3 - <<'PY'
-          from pathlib import Path
-          h = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
-          for marker in ["addParam", "float get("]:
-              idx = h.find(marker)
-              print(f"=== {marker} ===")
-              print(h[max(0, idx - 100):idx + 1200] if idx != -1 else "NOT FOUND")
-          PY
 
-      - name: Copy custom source and plugin.json from repo
+      - name: Copy custom source, plugin.json, ui.json and skin assets from repo
         working-directory: mpc-plugin-builder-sdk
         run: |
           cp "../repo/src/TwoPoleEnvFilter.cpp" "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
           cp "../repo/plugin.json" "plugins/Two Pole Env Filter/plugin.json"
+          if [ -f "../repo/ui.json" ]; then
+            cp "../repo/ui.json" "plugins/Two Pole Env Filter/ui.json"
+          fi
+          if [ -d "../repo/Plugin Skins" ]; then
+            cp -r "../repo/Plugin Skins/." "plugins/Two Pole Env Filter/Plugin Skins/"
+          fi
+          for f in ../repo/*.png ../repo/*.jpg ../repo/*.jpeg; do
+            if [ -f "$f" ]; then
+              cp "$f" "plugins/Two Pole Env Filter/"
+            fi
+          done
 
       - name: Build plugin with tools/build.py
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/build.py "plugins/Two Pole Env Filter"
 
-      - name: Package flat Force folder without nested build directories
+      - name: Package flat Force folder including Plugin Skins
         working-directory: mpc-plugin-builder-sdk
         run: |
           OUT_DIR="../dist/ForcezZ - VST - Two Pole Env Filter"
           mkdir -p "$OUT_DIR/VST"
+          SDK_OUT="plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
           BUILD_DIR="plugins/Two Pole Env Filter/build"
-          find "$BUILD_DIR" -name "plugin.json" -exec cp {} "$OUT_DIR/" \; -quit
-          find "$BUILD_DIR" -name "params.json" -exec cp {} "$OUT_DIR/" \; -quit
-          find "$BUILD_DIR" -name "*.so" ! -path "*/native/*" -exec cp {} "$OUT_DIR/VST/" \;
+          if [ -d "$SDK_OUT" ]; then
+            cp -r "$SDK_OUT/." "$OUT_DIR/"
+          fi
+          find "$BUILD_DIR" -maxdepth 2 -name "params.json" -exec cp {} "$OUT_DIR/" \; -quit
+          if [ -d "plugins/Two Pole Env Filter/Plugin Skins" ] && [ ! -d "$OUT_DIR/Plugin Skins" ]; then
+            cp -r "plugins/Two Pole Env Filter/Plugin Skins" "$OUT_DIR/"
+          fi
           echo "=== Packaged files in ForcezZ - VST - Two Pole Env Filter ==="
           ls -la "$OUT_DIR" "$OUT_DIR/VST"
+          if [ -d "$OUT_DIR/Plugin Skins" ]; then
+            ls -la "$OUT_DIR/Plugin Skins"
+          fi
 
       - name: Upload build output
         uses: actions/upload-artifact@v4
