@@ -53,17 +53,17 @@ class TwoPoleEnvFilter : public mpc::Plugin
 public:
     TwoPoleEnvFilter() : mpc::Plugin(makeInfo())
     {
-        addParam(mpc::logParam  ("cutoff",      "Cutoff",   20.0f, 20000.0f, 1200.0f, "Hz", 0));
-        addParam(mpc::floatParam("resonance",   "Res",      0.0f,  1.0f,     0.25f,   "",   2));
-        addParam(mpc::floatParam("env_depth",   "EnvDepth", 0.0f,  1.0f,     0.50f,   "",   2));
-        addParam(mpc::logParam  ("attack",      "Attack",   0.1f,  500.0f,   10.0f,   "ms", 1));
-        addParam(mpc::logParam  ("release",     "Release",  1.0f,  2000.0f,  150.0f,   "ms", 0));
-        addParam(mpc::floatParam("sensitivity", "Sens",     0.0f,  1.0f,     0.50f,   "",   2));
-        addParam(mpc::floatParam("drive",       "Drive",    -24.0f, 24.0f,   0.0f,    "dB", 1));
-        addParam(mpc::floatParam("mix",         "Mix",      0.0f,  100.0f,   100.0f,  "%",  0));
-        addParam(mpc::floatParam("gain",        "Gain",     -24.0f, 24.0f,   0.0f,    "dB", 1));
+        addParam(mpc::logParam  ("cutoff",      "Cutoff",   20.0f,  20000.0f, 1200.0f, "Hz", 0));
+        addParam(mpc::floatParam("resonance",   "Res",      0.0f,   1.0f,     0.25f,   "",   2));
+        addParam(mpc::floatParam("env_depth",   "EnvDepth", 0.0f,   1.0f,     0.50f,   "",   2));
+        addParam(mpc::logParam  ("attack",      "Attack",   0.1f,   500.0f,   10.0f,   "ms", 1));
+        addParam(mpc::logParam  ("release",     "Release",  1.0f,   2000.0f,  150.0f,   "ms", 0));
+        addParam(mpc::floatParam("sensitivity", "Sens",     0.0f,   1.0f,     0.50f,   "",   2));
+        addParam(mpc::floatParam("drive",       "Drive",    -24.0f, 24.0f,    0.0f,    "dB", 1));
+        addParam(mpc::floatParam("mix",         "Mix",      0.0f,   100.0f,   100.0f,  "%",  0));
+        addParam(mpc::floatParam("gain",        "Gain",     -24.0f, 24.0f,    0.0f,    "dB", 1));
 
-        addProgram("Envelope Wah", {800.0f, 0.55f, 0.70f, 5.0f,  180.0f, 0.65f, 2.0f, 100.0f, 0.0f});
+        addProgram("Envelope Wah", {800.0f,  0.55f, 0.70f, 5.0f,  180.0f, 0.65f, 2.0f, 100.0f, 0.0f});
         addProgram("Subtle LP",     {2400.0f, 0.20f, 0.30f, 20.0f, 250.0f, 0.40f, 0.0f, 100.0f, 0.0f});
 
         reset();
@@ -160,4 +160,54 @@ public:
             const float f = mpc::clamp(2.0f * std::sin(kPi * modCutoff / sr), 0.0f, 1.0f);
             const float q = 2.0f - (res * 1.95f);
 
-            const float hpL = drivenL - filters_[0].v0 * q - filters_[0
+            const float hpL = drivenL - filters_[0].v0 * q - filters_[0].v1;
+            filters_[0].v0 += f * hpL;
+            filters_[0].v1 += f * filters_[0].v0;
+            const float wetL = filters_[0].v1;
+
+            ctx.outputs[0][i] = (inL + (wetL - inL) * mix) * gain;
+
+            if (numOutputs > 1)
+            {
+                const float hpR = drivenR - filters_[1].v0 * q - filters_[1].v1;
+                filters_[1].v0 += f * hpR;
+                filters_[1].v1 += f * filters_[1].v0;
+                const float wetR = filters_[1].v1;
+
+                ctx.outputs[1][i] = (inR + (wetR - inR) * mix) * gain;
+            }
+        }
+    }
+
+private:
+    static mpc::PluginInfo makeInfo()
+    {
+        mpc::PluginInfo info;
+        info.name         = "Two Pole Env Filter";
+        info.vendor       = "ForcezZ";
+        info.uniqueId     = MPC_FOURCC(kUid[0], kUid[1], kUid[2], kUid[3]);
+        info.version      = 1000;
+        info.isInstrument = false;
+        info.numInputs    = 2;
+        info.numOutputs   = 2;
+        info.tailSamples  = 1;
+        return info;
+    }
+
+    static constexpr char kUid[5] = "FJBw";
+
+    static float dbToGain(float dB) { return std::pow(10.0f, dB / 20.0f); }
+
+    TwoPoleState filters_[kMaxChannels];
+    Smoother     cutoffSmooth_;
+    Smoother     resSmooth_;
+    Smoother     envDepthSmooth_;
+    Smoother     sensSmooth_;
+    Smoother     driveSmooth_;
+    Smoother     mixSmooth_;
+    Smoother     gainSmooth_;
+    float        envState_   = 0.0f;
+    float        sampleRate_ = 44100.0f;
+};
+
+MPC_PLUGIN_ENTRY(TwoPoleEnvFilter)
