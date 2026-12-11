@@ -23,18 +23,20 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin and inspect SDK ProcessContext
+      - name: Scaffold plugin and inspect addParam / get API
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "ForcezZ" --kind effect
-          echo "=== Tail of Generated TwoPoleEnvFilter.cpp ==="
-          tail -n +95 "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
-          echo "=== struct ProcessContext in framework/mpc_plugin.h ==="
+          echo "=== Lines 55-120 of Generated TwoPoleEnvFilter.cpp ==="
+          sed -n '55,120p' "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
+          echo "=== addParam and get in framework/mpc_plugin.h ==="
           python3 - <<'PY'
           from pathlib import Path
           h = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
-          idx = h.find("struct ProcessContext")
-          print(h[idx:idx + 2200] if idx != -1 else "NOT FOUND")
+          for marker in ["addParam", "float get("]:
+              idx = h.find(marker)
+              print(f"=== {marker} ===")
+              print(h[max(0, idx - 100):idx + 1200] if idx != -1 else "NOT FOUND")
           PY
 
       - name: Copy custom source and plugin.json from repo
