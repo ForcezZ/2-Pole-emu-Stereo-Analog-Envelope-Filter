@@ -6,10 +6,14 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+// ACTIE 1: Controleer in framework/mpc_plugin.h hoe ProcessContext heet en welke velden/methoden het heeft
+// (bijv. sampleRate, numSamples, inputs, outputs, getParam(index) of params[index]).
+// ACTIE 2: Pas in process(ProcessContext& ctx) hieronder de veldnamen van ctx aan op jouw mpc_plugin.h.
+// ACTIE 3: Plaats dit bestand op src/TwoPoleEnvFilter.cpp in je repo, push naar GitHub en controleer params.json.
+
 class TwoPoleEnvFilter : public mpc::Plugin {
 public:
     TwoPoleEnvFilter(const mpc::PluginInfo& info) : mpc::Plugin(info) {
-        // Initialiseer parameters met standaardwaarden
         cutoffParam = 1000.0f;
         resParam = 0.5f;
         envDepthParam = 0.5f;
@@ -20,17 +24,15 @@ public:
         mixParam = 100.0f;
         gainParam = 0.0f;
 
-        // Envelope follower state
+        sRate = 44100.0f;
         envState = 0.0f;
-
-        // Filter coefficients en state (Stereo: L=0, R=1)
         for (int i = 0; i < 2; ++i) {
             v0[i] = 0.0f;
             v1[i] = 0.0f;
         }
     }
 
-    void prepareToPlay(double sampleRate, int maxBlockSize) override {
+    void prepareToPlay(double sampleRate, int /*maxBlockSize*/) {
         sRate = static_cast<float>(sampleRate);
         if (sRate <= 0.0f) sRate = 44100.0f;
 
@@ -41,7 +43,7 @@ public:
         }
     }
 
-    void setParameter(int index, float value) override {
+    void setParameter(int index, float value) {
         switch (index) {
             case 0: cutoffParam = value; break;
             case 1: resParam = value; break;
@@ -55,7 +57,7 @@ public:
         }
     }
 
-    float getParameter(int index) const override {
+    float getParameter(int index) const {
         switch (index) {
             case 0: return cutoffParam;
             case 1: return resParam;
@@ -70,34 +72,34 @@ public:
         }
     }
 
-    void processAudio(const float** inputs, float** outputs, int numChannels, int numSamples) override {
+    void process(mpc::ProcessContext& ctx) override {
+        // Pas deze 4 regels aan op de exacte leden van ProcessContext in framework/mpc_plugin.h:
+        const int numSamples = ctx.numSamples;
+        const int numChannels = ctx.numChannels;
+        const float* const* inputs = ctx.inputs;
+        float* const* outputs = ctx.outputs;
+
         if (numSamples <= 0) return;
 
-        // Bereken tijdcoëfficiënten voor envelope follower
         float attackSamples = (attackParam * 0.001f) * sRate;
         float releaseSamples = (releaseParam * 0.001f) * sRate;
         float ga = (attackSamples > 1.0f) ? std::exp(-1.0f / attackSamples) : 0.0f;
         float gr = (releaseSamples > 1.0f) ? std::exp(-1.0f / releaseSamples) : 0.0f;
 
-        // Gain en Drive multipliers
         float driveGain = std::pow(10.0f, driveParam / 20.0f);
         float outputGain = std::pow(10.0f, gainParam / 20.0f);
         float mixDry = (100.0f - mixParam) * 0.01f;
         float mixWet = mixParam * 0.01f;
 
-        // Zorg voor minstens 1 en maximaal 2 kanalen
         int channelsToProcess = std::min(numChannels, 2);
 
         for (int s = 0; s < numSamples; ++s) {
-            // 1. Meet inputniveau (stereo)
-            float inL = inputs[0] ? inputs[0][s] : 0.0f;
-            float inR = (channelsToProcess > 1 && inputs[1]) ? inputs[1][s] : inL;
+            float inL = (inputs && inputs[0]) ? inputs[0][s] : 0.0f;
+            float inR = (channelsToProcess > 1 && inputs && inputs[1]) ? inputs[1][s] : inL;
 
-            // Input met Drive
             float drivenL = inL * driveGain;
             float drivenR = inR * driveGain;
 
-            // Envelope follower
             float inputAbs = 0.5f * (std::abs(drivenL) + std::abs(drivenR));
             float detector = inputAbs * (sensParam * 2.0f);
 
@@ -108,36 +110,29 @@ public:
             }
             envState = std::clamp(envState, 0.0f, 1.0f);
 
-            // 2. Bereken dynamische cutoff frequentie
-            // Envelope depth moduleert tot max 4 octaven omhoog/omlaag
             float modAmount = envState * envDepthParam * 4.0f;
             float targetCutoff = cutoffParam * std::pow(2.0f, modAmount);
             targetCutoff = std::clamp(targetCutoff, 20.0f, std::min(20000.0f, sRate * 0.48f));
 
-            // 3. 2-pole resonant filter coëfficiënten (Chamberlin SVF)
             float f = 2.0f * std::sin(static_cast<float>(M_PI) * targetCutoff / sRate);
             f = std::clamp(f, 0.0f, 1.0f);
-            // q = 2 - 2 * resonance (resParam = 0..1 => q = 2..0.05)
             float q = 2.0f - (resParam * 1.95f);
 
-            // Filter kanaal L
             float hpL = drivenL - v0[0] * q - v1[0];
             v0[0] += f * hpL;
             v1[0] += f * v0[0];
-            float filteredL = v1[0]; // Lowpass output
+            float filteredL = v1[0];
 
-            // Filter kanaal R
             float hpR = drivenR - v0[1] * q - v1[1];
             v0[1] += f * hpR;
             v1[1] += f * v0[1];
-            float filteredR = v1[1]; // Lowpass output
+            float filteredR = v1[1];
 
-            // Mix en output volume
             float outL = (mixDry * inL + mixWet * filteredL) * outputGain;
             float outR = (mixDry * inR + mixWet * filteredR) * outputGain;
 
-            if (outputs[0]) outputs[0][s] = outL;
-            if (channelsToProcess > 1 && outputs[1]) outputs[1][s] = outR;
+            if (outputs && outputs[0]) outputs[0][s] = outL;
+            if (channelsToProcess > 1 && outputs && outputs[1]) outputs[1][s] = outR;
         }
     }
 
@@ -145,7 +140,6 @@ private:
     float sRate;
     float envState;
 
-    // Parameters
     float cutoffParam;
     float resParam;
     float envDepthParam;
@@ -156,7 +150,6 @@ private:
     float mixParam;
     float gainParam;
 
-    // Filter state
     float v0[2];
     float v1[2];
 };
