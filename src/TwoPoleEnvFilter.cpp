@@ -26,8 +26,8 @@ enum ParamIndex
     kRingMod,       // Ring Mod amount (0..1)
     kFmMod,         // FM Mod amount (0..1)
     kLfoSync,       // 0: Off, 1: On
-    kSyncDiv,       // 0: 1/2, 1: 1/4, 2: 1/8, 3: 1/16, 4: 1/32, 5: 1/64, 6: 1/128
-    kSyncMode,      // 0: Normal, 1: . (Dotted), 2: d
+    kSyncDiv,       // 0..19: 1/2..1/192, then 1/3..1/96, then 1/5..1/160
+    kSyncMode,      // 0: Normal, 1: . (Dotted), 2: d (Double), 3: t (Triplet)
     kNumParams
 };
 
@@ -64,13 +64,32 @@ float syncDivisionToCyclesPerBeat(int divIndex)
     // 1 beat = 1/4 note. Cycles per beat = (1/4) / (1/denom) = denom / 4.
     switch (divIndex)
     {
-        case 0:  return 2.0f / 4.0f;   // 1/2 (2nd)
-        case 1:  return 4.0f / 4.0f;   // 1/4 (4th)
-        case 2:  return 8.0f / 4.0f;   // 1/8 (8th)
-        case 3:  return 16.0f / 4.0f;  // 1/16 (16th)
-        case 4:  return 32.0f / 4.0f;  // 1/32 (32nd)
-        case 5:  return 64.0f / 4.0f;  // 1/64 (64th)
-        case 6:  return 128.0f / 4.0f; // 1/128 (128th)
+        // 1/2 and straight divisions
+        case 0:  return 2.0f / 4.0f;    // 1/2
+        case 1:  return 4.0f / 4.0f;    // 1/4
+        case 2:  return 8.0f / 4.0f;    // 1/8
+        case 3:  return 16.0f / 4.0f;   // 1/16
+        case 4:  return 32.0f / 4.0f;   // 1/32
+        case 5:  return 64.0f / 4.0f;   // 1/64
+        case 6:  return 128.0f / 4.0f;  // 1/128
+        case 7:  return 192.0f / 4.0f;  // 1/192
+
+        // 1/3 divisions
+        case 8:  return 3.0f / 4.0f;    // 1/3
+        case 9:  return 6.0f / 4.0f;    // 1/6
+        case 10: return 12.0f / 4.0f;   // 1/12
+        case 11: return 24.0f / 4.0f;   // 1/24
+        case 12: return 48.0f / 4.0f;   // 1/48
+        case 13: return 96.0f / 4.0f;   // 1/96
+
+        // 1/5 divisions
+        case 14: return 5.0f / 4.0f;    // 1/5
+        case 15: return 10.0f / 4.0f;   // 1/10
+        case 16: return 20.0f / 4.0f;   // 1/20
+        case 17: return 40.0f / 4.0f;   // 1/40
+        case 18: return 80.0f / 4.0f;   // 1/80
+        case 19: return 160.0f / 4.0f;  // 1/160
+
         default: return 1.0f;
     }
 }
@@ -79,8 +98,9 @@ float syncModeToRateMultiplier(int modeIndex)
 {
     switch (modeIndex)
     {
-        case 1:  return 1.0f / 1.5f; // '.' mode
-        case 2:  return 1.0f / 1.5f; // 'd' mode
+        case 1:  return 1.0f / 1.5f; // '.' mode (dotted: 1.5x duration -> slower rate)
+        case 2:  return 2.0f;        // 'd' mode (double rate)
+        case 3:  return 1.5f;        // 't' mode (triplet rate)
         default: return 1.0f;        // Normal
     }
 }
@@ -112,8 +132,12 @@ public:
         addParam(mpc::floatParam ("ring_mod",   "Ring Mod",  0.0f,   1.0f,     0.0f,    "",   2));
         addParam(mpc::floatParam ("fm_mod",     "FM Mod",    0.0f,   1.0f,     0.0f,    "",   2));
         addParam(mpc::boolParam  ("lfo_sync",   "LFO Sync",  false));
-        addParam(mpc::choiceParam("sync_div",   "Sync Div",  {"1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128"}, 1));
-        addParam(mpc::choiceParam("sync_mode",  "Sync Mode", {"Normal", ".", "d"}, 0));
+        addParam(mpc::choiceParam("sync_div",   "Sync Div",  {
+            "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128", "1/192",
+            "1/3", "1/6", "1/12", "1/24", "1/48", "1/96",
+            "1/5", "1/10", "1/20", "1/40", "1/80", "1/160"
+        }, 1));
+        addParam(mpc::choiceParam("sync_mode",  "Sync Mode", {"Normal", ".", "d", "t"}, 0));
 
         addProgram("Acid 2-Pole", {2.0f, 0.0f, 0, 650.0f,  0.65f, 0.75f, 8.0f,  0, 0.20f, 3.2f, 0, 4.0f,  190.0f, 0.05f, 10.0f, 0, false, 0.15f, 0.20f, false, 2, 0});
         addProgram("Analog LP",   {0.0f, 0.0f, 0, 1200.0f, 0.25f, 0.45f, 3.0f,  0, 0.10f, 1.2f, 1, 12.0f, 260.0f, 0.05f, 20.0f, 0, false, 0.0f,  0.05f, false, 1, 0});
@@ -172,8 +196,8 @@ public:
         const float targetLfoD   = mpc::clamp(get(kLfoDepth), 0.0f, 1.0f);
         const int   rangeMode    = mpc::clamp(getInt(kLfoRange), 0, 1);
         const bool  lfoSync      = getBool(kLfoSync);
-        const int   syncDiv      = mpc::clamp(getInt(kSyncDiv), 0, 6);
-        const int   syncMode     = mpc::clamp(getInt(kSyncMode), 0, 2);
+        const int   syncDiv      = mpc::clamp(getInt(kSyncDiv), 0, 19);
+        const int   syncMode     = mpc::clamp(getInt(kSyncMode), 0, 3);
         const float rawSpeed     = mpc::clamp(get(kLfoSpeed), 0.05f, 20.0f);
 
         const float attackSamples = std::max(1.0f, (mpc::clamp(get(kAttack), 0.1f, 500.0f) * 0.001f) * sr);
