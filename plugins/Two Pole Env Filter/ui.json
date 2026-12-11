@@ -1,99 +1,48 @@
-Run python3 tools/build.py "plugins/Two Pole Env Filter"
-Building Two Pole Env Filter by ForcezZ  (/home/runner/work/2-Pole-emu-Stereo-Analog-Envelope-Filter/2-Pole-emu-Stereo-Analog-Envelope-Filter/mpc-plugin-builder-sdk/plugins/Two Pole Env Filter)
-  MPC Plugin SDK 1.1
-  toolchain: zig   target: all   release
-zig was not found on PATH. Installing the 'ziglang' Python package into a private
-virtual environment (one-time, needs network): /home/runner/work/2-Pole-emu-Stereo-Analog-Envelope-Filter/2-Pole-emu-Stereo-Analog-Envelope-Filter/mpc-plugin-builder-sdk/.sdk-tools/zigenv
-  Creating venv: /usr/bin/python3 -m venv /home/runner/work/2-Pole-emu-Stereo-Analog-Envelope-Filter/2-Pole-emu-Stereo-Analog-Envelope-Filter/mpc-plugin-builder-sdk/.sdk-tools/zigenv
-  Installing: /home/runner/work/2-Pole-emu-Stereo-Analog-Envelope-Filter/2-Pole-emu-Stereo-Analog-Envelope-Filter/mpc-plugin-builder-sdk/.sdk-tools/zigenv/bin/python -m pip install ziglang
-Installed zig 0.17.1
-
-[1/7] Native build (for host_sim and testing on this computer)
-  [native] compiling 1 source file -> build/native/two-pole-env-filter.so
-  [native] ok (2.6 MB, 37.7s)
-
-[2/7] Parameter dump (host_sim) -> build/params.json
-  building host_sim (first use) -> /home/runner/work/2-Pole-emu-Stereo-Analog-Envelope-Filter/2-Pole-emu-Stereo-Analog-Envelope-Filter/mpc-plugin-builder-sdk/.sdk-tools/host_sim
-  host_sim dump -> build/params.json
-
-[3/7] arm32 build (MPC Live/X/One (32-bit))
-  [arm32] compiling 1 source file -> build/ForcezZ - VST - Two Pole Env Filter/VST/two-pole-env-filter-arm32.so
-  [arm32] ok (204 KB, 31.5s)
-
-[4/7] arm64 build (MPC Live II/One+/Key 61/X SE/3 (64-bit))
-  [arm64] compiling 1 source file -> build/ForcezZ - VST - Two Pole Env Filter/VST/two-pole-env-filter-arm64.so
-  [arm64] ok (250 KB, 33.7s)
-
-[5/7] Assemble output folder: build/ForcezZ - VST - Two Pole Env Filter/
-  copied plugin.json
-  gen_ui.py (ui.json) -> Plugin Skins/
-
-[6/7] version.xml
-  version 1.0.0.0, uiversion 0.1.0.0
-
-[7/7] Validate
-Validating /home/runner/work/2-Pole-emu-Stereo-Analog-Envelope-Filter/2-Pole-emu-Stereo-Analog-Envelope-Filter/mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter
-OK     plugin.json: Two Pole Env Filter by ForcezZ (effect, uid FJBw)
-OK     folder name "ForcezZ - VST - Two Pole Env Filter"
-OK     file32: two-pole-env-filter-arm32.so is a 32-bit ARM shared object
-OK     file32: needed libraries: libm.so.6, libc.so.6, ld-linux-armhf.so.3, libdl.so.2
-OK     file32: max GLIBC requirement 2.27
-OK     file32: exports VSTPluginMain
-OK     file64: two-pole-env-filter-arm64.so is a 64-bit AArch64 shared object
-OK     file64: needed libraries: libm.so.6, libc.so.6, libpthread.so.0, libdl.so.2
-OK     file64: max GLIBC requirement 2.27
-OK     file64: exports VSTPluginMain
-OK     uid matches the binary (FJBw)
-OK     name matches the binary (Two Pole Env Filter)
-OK     manufacturer matches the binary (ForcezZ)
-OK     kind matches the binary (effect)
-OK     numInputs matches the binary (2)
-OK     numOutputs matches the binary (2)
-OK     knob 1 (knobs[0]) -> [3] "Cutoff", label "Cutoff", value "650"
-OK     knob 2 (knobs[1]) -> [4] "Resonance", label "Res", value "0.65"
-OK     knob 3 (knobs[2]) -> [5] "Env Mod", label "EnvMod", value "0.75"
-OK     no SHIFT knobs assigned (the MPC Sample hides its SHIFT indicator)
-OK     TUI.json: Q-Link group rectangles enclose their controls evenly
-OK     TUI.json: all parameter handles are within 0..23
-ERROR  TUI.json: references image faceplate.png which is not in Plugin Skins/
-OK     TUI.json: image fader_h_bi.png present
-OK     TUI.json: image fader_h_uni.png present
-OK     TUI.json: image knob_bi.png present
-OK     TUI.json: image knob_uni.png present
-OK     TUI.json: image seg2_off.png present
-OK     TUI.json: image seg2_on.png present
-OK     TUI.json: image seg3_off.png present
-OK     TUI.json: image seg3_on.png present
-OK     TUI.json: image toggle_off.png present
-OK     TUI.json: image toggle_on.png present
-OK     TUI.json: 3 tabs
-OK     Q-Links.json: 3 tab maps, all values in range
-OK     version.xml uiversion 0.1.0.0
-1 error, 0 warnings
-ERROR: validate.py reported problems with the output folder (see above).
-
-========================================================================
-Build finished WITH VALIDATION ERRORS: ForcezZ - VST - Two Pole Env Filter
-  Output folder: /home/runner/work/2-Pole-emu-Stereo-Analog-Envelope-Filter/2-Pole-emu-Stereo-Analog-Envelope-Filter/mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter
-    plugin.json                              678 B
-    version.xml                              152 B
-    Plugin Skins/Q-Links.json                3 KB
-    Plugin Skins/TUI.json                    136 KB
-    Plugin Skins/fader_h_bi.png              104 KB
-    Plugin Skins/fader_h_uni.png             99 KB
-    Plugin Skins/knob_bi.png                 81 KB
-    Plugin Skins/knob_uni.png                79 KB
-    Plugin Skins/seg2_off.png                586 B
-    Plugin Skins/seg2_on.png                 618 B
-    Plugin Skins/seg3_off.png                573 B
-    Plugin Skins/seg3_on.png                 606 B
-    Plugin Skins/toggle_off.png              1 KB
-    Plugin Skins/toggle_on.png               1 KB
-    VST/two-pole-env-filter-arm32.so         204 KB
-    VST/two-pole-env-filter-arm64.so         250 KB
-  Native test build: /home/runner/work/2-Pole-emu-Stereo-Analog-Envelope-Filter/2-Pole-emu-Stereo-Analog-Envelope-Filter/mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/native/two-pole-env-filter.so
-
-Next:
-  * Make a zip for sharing:   python tools/package.py "plugins/Two Pole Env Filter"
-  * Or copy the output folder into a folder named "VST2 Plugins" on your MPC's drive (see INSTALL.txt in the zip).
-Error: Process completed with exit code 1.
+{
+  "kit": "amber",
+  "qlinkGroups": "rows",
+  "style": {
+    "background": "ff1e1d1e"
+  },
+  "pages": [
+    {
+      "name": "FILTER",
+      "controls": [
+        { "param": "Cutoff", "widget": "knob" },
+        { "param": "Resonance", "widget": "knob" },
+        { "param": "Mode", "widget": "switch" },
+        { "param": "Env Mod", "widget": "knob", "polarity": "bipolar" },
+        { "param": "Drive", "widget": "knob" },
+        { "param": "Rectify", "widget": "switch" }
+      ]
+    },
+    {
+      "name": "ENV&MOD",
+      "controls": [
+        { "param": "Attack", "widget": "knob" },
+        { "param": "Decay", "widget": "knob" },
+        { "param": "Threshold", "widget": "knob" },
+        { "param": "Hold Time", "widget": "knob" },
+        { "param": "Source", "widget": "switch" },
+        { "param": "Trigger", "widget": "switch" },
+        { "param": "Ring Mod", "widget": "knob" },
+        { "param": "FM Mod", "widget": "knob" }
+      ]
+    },
+    {
+      "name": "LFO&IO",
+      "controls": [
+        { "param": "LFO Sync", "widget": "switch" },
+        { "param": "Depth", "widget": "knob" },
+        { "param": "Speed", "widget": "knob" },
+        { "param": "Range", "widget": "switch" },
+        { "param": "Sync Div", "widget": "knob", "overlay": "menu" },
+        { "param": "Sync Mode", "widget": "knob", "overlay": "menu" },
+        { "param": "Gain", "widget": "fader" },
+        { "param": "Output", "widget": "fader", "polarity": "bipolar" },
+        { "param": "In VU", "widget": "knob" },
+        { "param": "Out VU", "widget": "knob" }
+      ]
+    }
+  ]
+}
