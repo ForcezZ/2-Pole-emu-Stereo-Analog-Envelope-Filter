@@ -23,19 +23,20 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin and print template + mpc::Plugin definition
+      - name: Scaffold plugin and inspect SDK ProcessContext
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "CustomARM" --kind effect
           echo "=== Generated TwoPoleEnvFilter.cpp ==="
           cat "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
-          echo "=== class Plugin in framework/mpc_plugin.h ==="
+          echo "=== ProcessContext and class Plugin in framework/mpc_plugin.h ==="
           python3 - <<'PY'
           from pathlib import Path
           h = Path("framework/mpc_plugin.h").read_text(encoding="utf-8", errors="replace")
-          idx = h.find("class Plugin")
-          if idx != -1:
-              print(h[idx:idx + 1500])
+          for marker in ["struct ProcessContext", "class Plugin"]:
+              idx = h.find(marker)
+              print(f"=== {marker} ===")
+              print(h[idx:idx + 1800] if idx != -1 else "NOT FOUND")
           PY
 
       - name: Copy custom source and plugin.json from repo
