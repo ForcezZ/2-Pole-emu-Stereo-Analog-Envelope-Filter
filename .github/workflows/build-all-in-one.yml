@@ -23,7 +23,7 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Assemble plugin folder into SDK
+      - name: Assemble plugin folder into SDK (without skins/ override)
         run: |
           SDK_PLUGIN_DIR="mpc-plugin-builder-sdk/plugins/Two Pole Env Filter"
           rm -rf "$SDK_PLUGIN_DIR"
@@ -42,25 +42,23 @@ jobs:
             cp -f "plugins/Two Pole Env Filter/ui.json" "$SDK_PLUGIN_DIR/ui.json"
           fi
 
-          mkdir -p "$SDK_PLUGIN_DIR/skins"
-          FACEPLATE=$(find . -maxdepth 5 -path "./mpc-plugin-builder-sdk" -prune -o -name "faceplate.png" -print | head -n 1)
-          if [ -n "$FACEPLATE" ]; then
-            cp -f "$FACEPLATE" "$SDK_PLUGIN_DIR/skins/faceplate.png"
-          fi
+          # Verwijder eventuele onvolledige skins/ map zodat gen_ui.py altijd TUI.json + Q-Links.json bouwt
+          rm -rf "$SDK_PLUGIN_DIR/skins"
 
-      - name: Build plugin with SDK
+      - name: Build plugin with SDK (generates TUI.json, Q-Links.json and version.xml)
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/build.py "plugins/Two Pole Env Filter" || true
 
-      - name: Inject faceplate.png into Plugin Skins and validate
+      - name: Add faceplate.png to Plugin Skins and validate
         working-directory: mpc-plugin-builder-sdk
         run: |
           OUT_DIR="plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
-          test -f "$OUT_DIR/plugin.json"
-          if [ -f "plugins/Two Pole Env Filter/skins/faceplate.png" ]; then
-            cp -f "plugins/Two Pole Env Filter/skins/faceplate.png" "$OUT_DIR/Plugin Skins/faceplate.png"
-          fi
+          test -f "$OUT_DIR/Plugin Skins/TUI.json"
+          FACEPLATE=$(find .. -maxdepth 5 -path "../mpc-plugin-builder-sdk" -prune -o -name "faceplate.png" -print | head -n 1)
+          echo "Copying faceplate: $FACEPLATE"
+          test -n "$FACEPLATE"
+          cp -f "$FACEPLATE" "$OUT_DIR/Plugin Skins/faceplate.png"
           ls -la "$OUT_DIR/Plugin Skins/"
           python3 tools/validate.py "$OUT_DIR"
 
