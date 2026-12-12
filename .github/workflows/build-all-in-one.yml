@@ -1,21 +1,21 @@
-name: Build All-In-One - Two Pole Env Filter
+name: Build All-in-One VST2 (Two Pole Env Filter)
 
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
-  build-plugin:
-    runs-on: ubuntu-22.04
-
+  build-two-pole-env-filter:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
-          path: repo
+          python-version: "3.11"
 
       - name: Checkout MPC Plugin Builder SDK
         uses: actions/checkout@v4
@@ -23,55 +23,37 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Scaffold plugin project
+      - name: Sync plugin folder into SDK
+        run: |
+          rm -rf "mpc-plugin-builder-sdk/plugins/Two Pole Env Filter"
+          mkdir -p "mpc-plugin-builder-sdk/plugins/Two Pole Env Filter"
+          cp -r "plugins/Two Pole Env Filter/." "mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/"
+
+      - name: Build plugin
         working-directory: mpc-plugin-builder-sdk
         run: |
-          python3 tools/new_plugin.py "Two Pole Env Filter" --vendor "ForcezZ" --kind effect
+          python3 tools/build.py "plugins/Two Pole Env Filter" || true
 
-      - name: Copy custom source, plugin.json, ui.json and skin assets from repo
+      - name: Copy faceplate.png to Plugin Skins
+        run: |
+          SKIN_DIR="mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter/Plugin Skins"
+          mkdir -p "$SKIN_DIR"
+          cp "plugins/Two Pole Env Filter/assets/faceplate.png" "$SKIN_DIR/faceplate.png"
+
+      - name: Re-run validation
         working-directory: mpc-plugin-builder-sdk
         run: |
-          cp "../repo/src/TwoPoleEnvFilter.cpp" "plugins/Two Pole Env Filter/src/TwoPoleEnvFilter.cpp"
-          cp "../repo/plugin.json" "plugins/Two Pole Env Filter/plugin.json"
-          if [ -f "../repo/ui.json" ]; then
-            cp "../repo/ui.json" "plugins/Two Pole Env Filter/ui.json"
-          fi
-          if [ -d "../repo/Plugin Skins" ]; then
-            cp -r "../repo/Plugin Skins/." "plugins/Two Pole Env Filter/Plugin Skins/"
-          fi
-          for f in ../repo/*.png ../repo/*.jpg ../repo/*.jpeg; do
-            if [ -f "$f" ]; then
-              cp "$f" "plugins/Two Pole Env Filter/"
-            fi
-          done
+          python3 tools/validate.py "plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
 
-      - name: Build plugin with tools/build.py
+      - name: Package zip artifact
         working-directory: mpc-plugin-builder-sdk
         run: |
-          python3 tools/build.py "plugins/Two Pole Env Filter"
+          python3 tools/package.py "plugins/Two Pole Env Filter"
 
-      - name: Package flat Force folder including Plugin Skins
-        working-directory: mpc-plugin-builder-sdk
-        run: |
-          OUT_DIR="../dist/ForcezZ - VST - Two Pole Env Filter"
-          mkdir -p "$OUT_DIR/VST"
-          SDK_OUT="plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
-          BUILD_DIR="plugins/Two Pole Env Filter/build"
-          if [ -d "$SDK_OUT" ]; then
-            cp -r "$SDK_OUT/." "$OUT_DIR/"
-          fi
-          find "$BUILD_DIR" -maxdepth 2 -name "params.json" -exec cp {} "$OUT_DIR/" \; -quit
-          if [ -d "plugins/Two Pole Env Filter/Plugin Skins" ] && [ ! -d "$OUT_DIR/Plugin Skins" ]; then
-            cp -r "plugins/Two Pole Env Filter/Plugin Skins" "$OUT_DIR/"
-          fi
-          echo "=== Packaged files in ForcezZ - VST - Two Pole Env Filter ==="
-          ls -la "$OUT_DIR" "$OUT_DIR/VST"
-          if [ -d "$OUT_DIR/Plugin Skins" ]; then
-            ls -la "$OUT_DIR/Plugin Skins"
-          fi
-
-      - name: Upload build output
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ForcezZ - VST - Two Pole Env Filter
-          path: dist/ForcezZ - VST - Two Pole Env Filter/
+          name: Two-Pole-Env-Filter-ForcezZ-VST2
+          path: |
+            mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/*.zip
+            mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter/
