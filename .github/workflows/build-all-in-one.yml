@@ -32,8 +32,10 @@ jobs:
           if [ -f "plugins/Two Pole Env Filter/plugin.json" ]; then
             cp -r "plugins/Two Pole Env Filter/." "$SDK_PLUGIN_DIR/"
           else
-            cp -r . "$SDK_PLUGIN_DIR/"
-            rm -rf "$SDK_PLUGIN_DIR/.git" "$SDK_PLUGIN_DIR/.github" "$SDK_PLUGIN_DIR/mpc-plugin-builder-sdk"
+            tar --exclude="./.git" \
+                --exclude="./.github" \
+                --exclude="./mpc-plugin-builder-sdk" \
+                -cf - . | (cd "$SDK_PLUGIN_DIR" && tar -xf -)
           fi
 
           if [ -f "plugins/Two Pole Env Filter/ui.json" ]; then
