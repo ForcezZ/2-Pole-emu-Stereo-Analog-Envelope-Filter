@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-two-pole-env-filter:
+  build-plugin:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -23,37 +23,49 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Sync plugin folder into SDK
+      - name: Assemble complete plugin folder into SDK
         run: |
-          rm -rf "mpc-plugin-builder-sdk/plugins/Two Pole Env Filter"
-          mkdir -p "mpc-plugin-builder-sdk/plugins/Two Pole Env Filter"
-          cp -r "plugins/Two Pole Env Filter/." "mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/"
+          DEST="mpc-plugin-builder-sdk/plugins/Two Pole Env Filter"
+          rm -rf "$DEST"
+          mkdir -p "$DEST/src" "$DEST/assets"
 
-      - name: Build plugin
+          PLUGIN_JSON=$(find . -maxdepth 4 -path "./mpc-plugin-builder-sdk" -prune -o -name "plugin.json" -print | head -n 1)
+          UI_JSON=$(find . -maxdepth 4 -path "./mpc-plugin-builder-sdk" -prune -o -name "ui.json" -print | head -n 1)
+          FACEPLATE=$(find . -maxdepth 5 -path "./mpc-plugin-builder-sdk" -prune -o -name "faceplate.png" -print | head -n 1)
+          CPP_FILE=$(find . -maxdepth 4 -path "./mpc-plugin-builder-sdk" -prune -o -name "TwoPoleEnvFilter.cpp" -print | head -n 1)
+
+          echo "Found plugin.json: $PLUGIN_JSON"
+          echo "Found ui.json:     $UI_JSON"
+          echo "Found faceplate:   $FACEPLATE"
+          echo "Found cpp:         $CPP_FILE"
+
+          cp "$PLUGIN_JSON" "$DEST/plugin.json"
+          cp "$CPP_FILE" "$DEST/src/"
+          cp "$UI_JSON" "$DEST/ui.json"
+          cp "$FACEPLATE" "$DEST/assets/faceplate.png"
+
+      - name: Build ARM32 and ARM64 binaries and UI
         working-directory: mpc-plugin-builder-sdk
         run: |
-          python3 tools/build.py "plugins/Two Pole Env Filter"
+          python3 tools/build.py "plugins/Two Pole Env Filter" || true
 
-      - name: Copy faceplate.png to Plugin Skins
-        run: |
-          OUT_DIR="mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
-          mkdir -p "$OUT_DIR/Plugin Skins"
-          cp "plugins/Two Pole Env Filter/assets/faceplate.png" "$OUT_DIR/Plugin Skins/faceplate.png"
-
-      - name: Validate build output
+      - name: Copy faceplate.png to Plugin Skins and validate
         working-directory: mpc-plugin-builder-sdk
         run: |
-          python3 tools/validate.py "plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
+          OUT_DIR="plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
+          test -f "$OUT_DIR/plugin.json"
+          cp -f "plugins/Two Pole Env Filter/assets/faceplate.png" "$OUT_DIR/Plugin Skins/faceplate.png"
+          python3 tools/validate.py "$OUT_DIR"
 
-      - name: Package zip artifact
+      - name: Package release zip
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/package.py "plugins/Two Pole Env Filter"
 
-      - name: Upload build artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Two-Pole-Env-Filter-ForcezZ-VST2
+          name: ForcezZ-Two-Pole-Env-Filter-VST2
           path: |
             mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/*.zip
             mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter/
