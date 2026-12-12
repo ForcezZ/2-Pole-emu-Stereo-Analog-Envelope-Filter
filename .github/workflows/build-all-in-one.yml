@@ -32,15 +32,15 @@ jobs:
       - name: Build plugin
         working-directory: mpc-plugin-builder-sdk
         run: |
-          python3 tools/build.py "plugins/Two Pole Env Filter" || true
+          python3 tools/build.py "plugins/Two Pole Env Filter"
 
       - name: Copy faceplate.png to Plugin Skins
         run: |
-          SKIN_DIR="mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter/Plugin Skins"
-          mkdir -p "$SKIN_DIR"
-          cp "plugins/Two Pole Env Filter/assets/faceplate.png" "$SKIN_DIR/faceplate.png"
+          OUT_DIR="mpc-plugin-builder-sdk/plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
+          mkdir -p "$OUT_DIR/Plugin Skins"
+          cp "plugins/Two Pole Env Filter/assets/faceplate.png" "$OUT_DIR/Plugin Skins/faceplate.png"
 
-      - name: Re-run validation
+      - name: Validate build output
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/validate.py "plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
