@@ -23,38 +23,43 @@ jobs:
           repository: inmusic-software/mpc-plugin-builder-sdk
           path: mpc-plugin-builder-sdk
 
-      - name: Assemble complete plugin folder into SDK
+      - name: Assemble plugin folder into SDK
         run: |
-          DEST="mpc-plugin-builder-sdk/plugins/Two Pole Env Filter"
-          rm -rf "$DEST"
-          mkdir -p "$DEST/src" "$DEST/assets"
+          SDK_PLUGIN_DIR="mpc-plugin-builder-sdk/plugins/Two Pole Env Filter"
+          rm -rf "$SDK_PLUGIN_DIR"
+          mkdir -p "$SDK_PLUGIN_DIR"
 
-          PLUGIN_JSON=$(find . -maxdepth 4 -path "./mpc-plugin-builder-sdk" -prune -o -name "plugin.json" -print | head -n 1)
-          UI_JSON=$(find . -maxdepth 4 -path "./mpc-plugin-builder-sdk" -prune -o -name "ui.json" -print | head -n 1)
+          if [ -f "plugins/Two Pole Env Filter/plugin.json" ]; then
+            cp -r "plugins/Two Pole Env Filter/." "$SDK_PLUGIN_DIR/"
+          else
+            cp -r . "$SDK_PLUGIN_DIR/"
+            rm -rf "$SDK_PLUGIN_DIR/.git" "$SDK_PLUGIN_DIR/.github" "$SDK_PLUGIN_DIR/mpc-plugin-builder-sdk"
+          fi
+
+          if [ -f "plugins/Two Pole Env Filter/ui.json" ]; then
+            cp -f "plugins/Two Pole Env Filter/ui.json" "$SDK_PLUGIN_DIR/ui.json"
+          fi
+
+          mkdir -p "$SDK_PLUGIN_DIR/skins"
           FACEPLATE=$(find . -maxdepth 5 -path "./mpc-plugin-builder-sdk" -prune -o -name "faceplate.png" -print | head -n 1)
-          CPP_FILE=$(find . -maxdepth 4 -path "./mpc-plugin-builder-sdk" -prune -o -name "TwoPoleEnvFilter.cpp" -print | head -n 1)
+          if [ -n "$FACEPLATE" ]; then
+            cp -f "$FACEPLATE" "$SDK_PLUGIN_DIR/skins/faceplate.png"
+          fi
 
-          echo "Found plugin.json: $PLUGIN_JSON"
-          echo "Found ui.json:     $UI_JSON"
-          echo "Found faceplate:   $FACEPLATE"
-          echo "Found cpp:         $CPP_FILE"
-
-          cp "$PLUGIN_JSON" "$DEST/plugin.json"
-          cp "$CPP_FILE" "$DEST/src/"
-          cp "$UI_JSON" "$DEST/ui.json"
-          cp "$FACEPLATE" "$DEST/assets/faceplate.png"
-
-      - name: Build ARM32 and ARM64 binaries and UI
+      - name: Build plugin with SDK
         working-directory: mpc-plugin-builder-sdk
         run: |
           python3 tools/build.py "plugins/Two Pole Env Filter" || true
 
-      - name: Copy faceplate.png to Plugin Skins and validate
+      - name: Inject faceplate.png into Plugin Skins and validate
         working-directory: mpc-plugin-builder-sdk
         run: |
           OUT_DIR="plugins/Two Pole Env Filter/build/ForcezZ - VST - Two Pole Env Filter"
           test -f "$OUT_DIR/plugin.json"
-          cp -f "plugins/Two Pole Env Filter/assets/faceplate.png" "$OUT_DIR/Plugin Skins/faceplate.png"
+          if [ -f "plugins/Two Pole Env Filter/skins/faceplate.png" ]; then
+            cp -f "plugins/Two Pole Env Filter/skins/faceplate.png" "$OUT_DIR/Plugin Skins/faceplate.png"
+          fi
+          ls -la "$OUT_DIR/Plugin Skins/"
           python3 tools/validate.py "$OUT_DIR"
 
       - name: Package release zip
